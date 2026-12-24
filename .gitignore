@@ -1,0 +1,39 @@
+# Gradle and compiled code (the Gradle wrapper stays in Git)
+.gradle/
+build/
+!src/**/build/
+bin/
+out/
+*.class
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+application-local.properties
+*.pem
+*.key
+*.p12
+*.jks
+
+# Database backups
+*.dump
+*.sql.gz
+
+# Logs and crash files
+*.log
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+.DS_Store
+Thumbs.db
