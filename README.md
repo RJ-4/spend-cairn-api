@@ -43,10 +43,28 @@ CREATE DATABASE spendcairn_test OWNER sc_owner;
 
 The `spendcairn` database is for running the backend, and `spendcairn_test` is for the tests only. `sc_owner` is the account that owns the tables and runs the migrations (design section 3.1). For now the backend also connects with it.
 
+## Save the database connection (once)
+
+Copy the example file, then write the password of the `sc_owner` role into both password lines of the copy:
+
+```powershell
+Copy-Item src\main\resources\application-local.example.yml src\main\resources\application-local.yml
+notepad src\main\resources\application-local.yml
+```
+
+Git ignores `application-local.yml`. Spring Boot reads it only when the `local` profile is active:
+
+- **IntelliJ:** in the run or debug configuration, set **Active profiles** to `local`, or add the environment variable `SPRING_PROFILES_ACTIVE=local`.
+- **PowerShell:** run `$env:SPRING_PROFILES_ACTIVE = "local"` once in the window.
+
+Keep the names from the example. A `spring.datasource.*` setting in this file would override the test settings, and the tests would run against your development database.
+
+The file holds the password as plain text, and a build on your PC includes it. Use it only for your own PC.
+
 ## Run it
 
 ```powershell
-$env:SPENDCAIRN_DB_PASSWORD = Read-Host "Password of the sc_owner role"
+$env:SPRING_PROFILES_ACTIVE = "local"
 .\gradlew.bat bootRun --no-daemon
 ```
 
@@ -63,7 +81,7 @@ It answers `{"status":"UP"}`. Stop the backend with Ctrl+C.
 The tests need PostgreSQL 19 to be running. They fail, and are not skipped, when they cannot reach it.
 
 ```powershell
-$env:SPENDCAIRN_TEST_DB_PASSWORD = Read-Host "Password of the sc_owner role"
+$env:SPRING_PROFILES_ACTIVE = "local"
 .\gradlew.bat test --no-daemon
 ```
 
@@ -78,7 +96,7 @@ The report is in `build\reports\tests\test\index.html`.
 
 ## Settings
 
-All settings come from environment variables.
+Each setting can be an environment variable, or, with the `local` profile, a line with the same name in `src/main/resources/application-local.yml`. The environment variable wins.
 
 | Variable | Default | Used by |
 |---|---|---|

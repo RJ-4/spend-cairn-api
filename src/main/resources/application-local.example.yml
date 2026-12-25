@@ -1,0 +1,10 @@
+# Database connection for your own PC, read when the 'local' profile is active.
+# Copy this file to application-local.yml in this folder, which Git ignores, and fill in the copy.
+# Never put a password in this example, or a server (production) password in the copy.
+# Use only these names. Spring settings such as spring.datasource.url would also override the
+# test settings, and the tests would then run against your development database.
+SPENDCAIRN_DB_URL: jdbc:postgresql://localhost:5432/spendcairn
+SPENDCAIRN_DB_USER: sc_owner
+# Keep the single quotes. Write a ' inside a password as ''.
+SPENDCAIRN_DB_PASSWORD: ''
+SPENDCAIRN_TEST_DB_PASSWORD: ''
