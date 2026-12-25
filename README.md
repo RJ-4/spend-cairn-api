@@ -94,6 +94,31 @@ One class, or one test:
 
 The report is in `build\reports\tests\test\index.html`.
 
+On every push, GitHub builds the jar, runs all tests against its own PostgreSQL and fails if they cover less than 80% of the lines. Each run has the reports as a download. `SpendCairnApplication`, which only starts Spring Boot, is not counted. To run the same check here:
+
+```powershell
+.\gradlew.bat build --continue --no-daemon
+```
+
+The coverage report is in `build\reports\jacoco\test\html\index.html`.
+
+GitHub also scans the code with [Semgrep](https://semgrep.dev/docs/) and the libraries in `gradle.lockfile` with [Trivy](https://trivy.dev/). A high or critical finding fails the run (SEC-7). Both use current rules and vulnerability lists, so a run can fail although nothing here changed. To run the same scans here (they need uv and Trivy installed):
+
+```
+uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
+trivy fs --scanners vuln --severity HIGH,CRITICAL --include-dev-deps --exit-code 1 .
+```
+
+Semgrep prints findings of every level, and findings alone do not fail it. In CI, a later step fails the run on `ERROR`, `HIGH` and `CRITICAL`.
+
+## Change a library
+
+`gradle.lockfile` holds the exact version of every library, and the build fails if it would use another. After adding, removing or updating one, write the file again and commit it:
+
+```powershell
+.\gradlew.bat dependencies --write-locks --no-daemon
+```
+
 ## Settings
 
 Each setting can be an environment variable, or, with the `local` profile, a line with the same name in `src/main/resources/application-local.yml`. The environment variable wins.

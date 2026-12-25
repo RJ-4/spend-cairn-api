@@ -1,0 +1,4 @@
+# By default Semgrep skips folders such as tests/. This file lists only what to skip:
+# the Gradle start scripts, which Gradle generates and Semgrep cannot read in full.
+gradlew
+gradlew.bat

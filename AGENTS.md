@@ -10,7 +10,8 @@ A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/heal
 
 | Path | Contents |
 |---|---|
-| `build.gradle.kts` | Versions and dependencies. The Spring Boot version also fixes the library versions. |
+| `build.gradle.kts` | Versions, dependencies and the coverage check. The Spring Boot version also fixes the library versions. |
+| `gradle.lockfile` | The exact version of every library. Written by Gradle, not by hand. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
@@ -26,6 +27,9 @@ PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all enviro
 | Build the jar, without tests | `.\gradlew.bat bootJar --no-daemon` |
 | Run | `.\gradlew.bat bootRun --no-daemon` |
 | All tests | `.\gradlew.bat test --no-daemon` |
+| Build the jar and run all tests with the 80% check, as in CI | `.\gradlew.bat build --continue --no-daemon` |
+| After changing a library | `.\gradlew.bat dependencies --write-locks --no-daemon` |
+| Scan the code with Semgrep | `uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict` |
 | One class or test | `.\gradlew.bat test --no-daemon --tests "*HealthEndpointTest"` |
 
 ## Rules for this code

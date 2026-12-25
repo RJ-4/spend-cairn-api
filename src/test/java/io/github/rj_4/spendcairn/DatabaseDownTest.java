@@ -47,6 +47,11 @@ class DatabaseDownTest {
                 "--spring.datasource.hikari.initialization-fail-timeout=-1")) {
             int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 
+            // This test is about a database that goes away while the application already runs. The
+            // first request to a new application is slow, and on a busy PC that and the wait for a
+            // connection can pass the 5 seconds. So send one request that needs no database first.
+            LocalHttp.get(port, "/");
+
             HttpResponse<String> response = LocalHttp.get(port, "/actuator/health");
 
             assertThat(response.statusCode()).isEqualTo(503);
