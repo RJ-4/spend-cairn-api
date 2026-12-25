@@ -1,7 +1,0 @@
-# Passwords for running and testing the backend on your own PC.
-# Copy this file to application-local.yml, which Git ignores, and fill in the copy.
-# Never put a password in this example, or a server (production) password in the copy.
-# An environment variable with the same name wins over the value here.
-# Keep the single quotes. Write a ' inside a password as ''.
-SPENDCAIRN_DB_PASSWORD: ''
-SPENDCAIRN_TEST_DB_PASSWORD: ''

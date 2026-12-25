@@ -2,11 +2,6 @@ spring:
   application:
     name: spend-cairn-api
 
-  # Passwords for your own PC, in a file that Git ignores. The application starts without it.
-  # See application-local.example.yml.
-  config:
-    import: optional:file:./application-local.yml
-
   # Database. The password comes only from the environment, never from this repository.
   datasource:
     url: ${SPENDCAIRN_DB_URL:jdbc:postgresql://localhost:5432/spendcairn}
