@@ -2,6 +2,7 @@
 // including Flyway and the PostgreSQL driver.
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -17,6 +18,14 @@ java {
 
 repositories {
     mavenCentral()
+}
+
+// gradle.lockfile lists the exact version of every library. The build fails if it would use
+// another one, and Trivy reads the file to find libraries with known flaws.
+dependencyLocking {
+    lockAllConfigurations()
+    // Also fails when the lock file, or a configuration's entry in it, is missing.
+    lockMode = LockMode.STRICT
 }
 
 dependencies {
@@ -44,4 +53,43 @@ tasks.withType<Test>().configureEach {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+}
+
+/**
+ * Lists the compiled classes that count towards line coverage. Left out of the figure and its check:
+ * - SpendCairnApplication only starts Spring Boot. Tests start the application without going
+ *   through main(), and there is no rule in it to test.
+ *
+ * Throws no exceptions.
+ *
+ * @return the class files of the application, without the ones left out.
+ */
+fun coveredClasses(): FileCollection = sourceSets.main.get().output.classesDirs.asFileTree
+    .matching { exclude("**/SpendCairnApplication.class") }
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(coveredClasses())
+    reports {
+        xml.required = true
+        csv.required = true
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(coveredClasses())
+    violationRules {
+        rule {
+            limit {
+                // The minimum for every repository (decision 0002 in spend-cairn).
+                counter = "LINE"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestReport, tasks.jacocoTestCoverageVerification)
 }
