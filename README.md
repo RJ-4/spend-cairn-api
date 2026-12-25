@@ -43,10 +43,20 @@ CREATE DATABASE spendcairn_test OWNER sc_owner;
 
 The `spendcairn` database is for running the backend, and `spendcairn_test` is for the tests only. `sc_owner` is the account that owns the tables and runs the migrations (design section 3.1). For now the backend also connects with it.
 
+## Save the password (once)
+
+Copy the example file, then write the password of the `sc_owner` role into both lines of the copy:
+
+```powershell
+Copy-Item application-local.example.yml application-local.yml
+notepad application-local.yml
+```
+
+Git ignores `application-local.yml`. The backend and the tests read it from this folder, also when you start them from IntelliJ. It holds the password as plain text, so use it only for your own PC.
+
 ## Run it
 
 ```powershell
-$env:SPENDCAIRN_DB_PASSWORD = Read-Host "Password of the sc_owner role"
 .\gradlew.bat bootRun --no-daemon
 ```
 
@@ -63,7 +73,6 @@ It answers `{"status":"UP"}`. Stop the backend with Ctrl+C.
 The tests need PostgreSQL 19 to be running. They fail, and are not skipped, when they cannot reach it.
 
 ```powershell
-$env:SPENDCAIRN_TEST_DB_PASSWORD = Read-Host "Password of the sc_owner role"
 .\gradlew.bat test --no-daemon
 ```
 
@@ -78,7 +87,7 @@ The report is in `build\reports\tests\test\index.html`.
 
 ## Settings
 
-All settings come from environment variables.
+Each setting can be an environment variable, or a line with the same name in `application-local.yml`. The environment variable wins.
 
 | Variable | Default | Used by |
 |---|---|---|

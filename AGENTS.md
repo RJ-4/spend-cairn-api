@@ -14,6 +14,7 @@ A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/heal
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
+| `application-local.yml` | Passwords for this PC, ignored by Git. Never open it (`../AGENTS.md`). The committed `application-local.example.yml` lists its keys. |
 | `src/test/` | Tests, and `resources/config/application.yml`, which points them at the test database |
 
 ## Commands
@@ -48,7 +49,7 @@ Sections 3 to 8 of the design explain these.
 
 ## Testing
 
-- Tests need a running PostgreSQL 19 with the test database. Set `SPENDCAIRN_TEST_DB_PASSWORD`, and `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
+- Tests need a running PostgreSQL 19 with the test database. Its password comes from `application-local.yml` or `SPENDCAIRN_TEST_DB_PASSWORD`. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
 - A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it.
 - To test a database that has gone away, start with `spring.datasource.hikari.initialization-fail-timeout=-1`, as in `DatabaseDownTest`. Otherwise the pool fails at once and the test cannot catch a slow answer.
