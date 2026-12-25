@@ -31,6 +31,7 @@ PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all enviro
 
 Sections 3 to 8 of the design explain these.
 
+- **Layers:** controller, service, repository, inside each module from section 2.3 of the design. A controller has no rules and never calls a repository. A module uses another one through its public service, never through its repository.
 - **One formula:** "my expense" and "pending back" are generated columns in PostgreSQL. Do not calculate them anywhere else.
 - **One place for totals:** only `ReportingService` adds up expenses.
 - **Two layers of data separation:** every expense query includes the user ID from the session, and row-level security is on. Keep both.
@@ -53,6 +54,7 @@ Sections 3 to 8 of the design explain these.
 - A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it.
 - To test a database that has gone away, start with `spring.datasource.hikari.initialization-fail-timeout=-1`, as in `DatabaseDownTest`. Otherwise the pool fails at once and the test cannot catch a slow answer.
 - Test money rules through the API against a real PostgreSQL 19, not an in-memory database. The cases are in section 3.2 of the specification.
+- Tests that use the real PostgreSQL count towards the 80% coverage. Do not replace them with mocks to reach it.
 - Test every new endpoint that returns or changes user data with a second user's IDs.
 - Section 12 of the design lists what else needs tests.
 
