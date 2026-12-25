@@ -6,11 +6,26 @@ Instructions for coding agents working on `spend-cairn-api`, the backend of Spen
 
 ## Status and layout
 
-No code yet. The planned modules are in section 2.3 of the design. Replace this section with the real layout when the first code is added.
+A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/health`. No features yet. Spring Security is not added until the login step. The modules in section 2.3 of the design do not exist yet.
+
+| Path | Contents |
+|---|---|
+| `build.gradle.kts` | Versions and dependencies. The Spring Boot version also fixes the library versions. |
+| `src/main/java/io/github/rj_4/spendcairn/` | The application |
+| `src/main/resources/application.properties` | All settings. Database settings come from environment variables. |
+| `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
+| `src/test/` | Tests, and `resources/config/application.properties`, which points them at the test database |
 
 ## Commands
 
-None yet. Add the commands to build, run, run all tests and run one test with the first code.
+PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all environment variables are in `README.md`.
+
+| What | Command |
+|---|---|
+| Build the jar, without tests | `.\gradlew.bat bootJar --no-daemon` |
+| Run | `.\gradlew.bat bootRun --no-daemon` |
+| All tests | `.\gradlew.bat test --no-daemon` |
+| One class or test | `.\gradlew.bat test --no-daemon --tests "*HealthEndpointTest"` |
 
 ## Rules for this code
 
@@ -25,9 +40,18 @@ Sections 3 to 8 of the design explain these.
 - **Migrations:** each one must also work with the previous version of the backend, so that a rollback works. Never edit one that has reached `main`.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.
 - **AI:** redact text before it leaves the backend. Saving an expense never depends on the AI. AI tools can create drafts but never save.
+- **Health:** the only actuator endpoint, with no details. It answers 503 `DOWN` when the database cannot be reached. It must answer well within the 5 seconds the Android app waits, or the app reports an unreachable server, so keep the connection timeouts below that.
+- **Database account:** the backend connects as `sc_owner`, which owns the databases and runs the migrations. `sc_app` (design 3.1) does not exist yet.
+- **Flyway on PostgreSQL 19:** Flyway 12.11.0 works, but warns that it is verified only up to 18. Do not hide the warning. When Flyway or PostgreSQL changes, run the tests and check it again.
+- **Gradle:** `gradlew` must stay executable in Git (`git add --chmod=+x gradlew`), because Windows does not record it and Linux CI needs it. Update the wrapper with its `wrapper` task and the published distribution checksum.
+- **Javadoc:** every class, record, interface, constructor and method has it, private and test ones too. Say the purpose and use `@param`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Testing
 
+- Tests need a running PostgreSQL 19 with the test database. Set `SPENDCAIRN_TEST_DB_PASSWORD`, and `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
+- The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
+- A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it.
+- To test a database that has gone away, start with `spring.datasource.hikari.initialization-fail-timeout=-1`, as in `DatabaseDownTest`. Otherwise the pool fails at once and the test cannot catch a slow answer.
 - Test money rules through the API against a real PostgreSQL 19, not an in-memory database. The cases are in section 3.2 of the specification.
 - Test every new endpoint that returns or changes user data with a second user's IDs.
 - Section 12 of the design lists what else needs tests.

@@ -2,18 +2,98 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** no code yet. Instructions for running and testing it will be added with the first version.
+**Status:** a skeleton. It starts, updates the database and reports its health. It has no features yet.
 
-## What it does
+## What it will do
 
-- Provides the REST API used by the [Android app](https://github.com/RJ-4/spend-cairn-android)
-- Holds all business rules, permissions and data, and calculates every total
-- Checks Google logins and manages sessions
-- Hides personal details before sending text to the [AI service](https://github.com/RJ-4/spend-cairn-ai)
+- Provide the REST API used by the [Android app](https://github.com/RJ-4/spend-cairn-android)
+- Hold all business rules, permissions and data, and calculate every total
+- Check Google logins and manage sessions
+- Hide personal details before sending text to the [AI service](https://github.com/RJ-4/spend-cairn-ai)
 
 ## Technology
 
-Java 25, Spring Boot 4.2, Spring Security 7, Flyway and PostgreSQL 19.
+Java 25, Spring Boot 4.2, Spring Security 7 (from the login step on), Flyway and PostgreSQL 19.
+
+## What you need
+
+- Java 25
+- PostgreSQL 19, running on your PC
+- An internet connection for the first build. You do not need to install Gradle: `gradlew` downloads it.
+
+The commands below are for PowerShell, run in this folder.
+
+## Create the database (once)
+
+Open the PostgreSQL shell as the administrator. It asks for the password of the `postgres` user, which you chose when you installed PostgreSQL.
+
+```powershell
+& "C:\Program Files\PostgreSQL\19\bin\psql.exe" -U postgres -h localhost
+```
+
+Then run these lines one by one. `\password` asks you to choose a password for the new role, twice. Choose a new one, and do not put it in any file of this repository.
+
+```
+CREATE ROLE sc_owner LOGIN;
+\password sc_owner
+CREATE DATABASE spendcairn OWNER sc_owner;
+CREATE DATABASE spendcairn_test OWNER sc_owner;
+\q
+```
+
+The `spendcairn` database is for running the backend, and `spendcairn_test` is for the tests only. `sc_owner` is the account that owns the tables and runs the migrations (design section 3.1). For now the backend also connects with it.
+
+## Run it
+
+```powershell
+$env:SPENDCAIRN_DB_PASSWORD = Read-Host "Password of the sc_owner role"
+.\gradlew.bat bootRun --no-daemon
+```
+
+The backend is ready when the log says `Started SpendCairnApplication`. In a second window:
+
+```powershell
+curl.exe http://localhost:8080/actuator/health
+```
+
+It answers `{"status":"UP"}`. Stop the backend with Ctrl+C.
+
+## Test it
+
+The tests need PostgreSQL 19 to be running. They fail, and are not skipped, when they cannot reach it.
+
+```powershell
+$env:SPENDCAIRN_TEST_DB_PASSWORD = Read-Host "Password of the sc_owner role"
+.\gradlew.bat test --no-daemon
+```
+
+One class, or one test:
+
+```powershell
+.\gradlew.bat test --no-daemon --tests "*DatabaseMigrationTest"
+.\gradlew.bat test --no-daemon --tests "*HealthEndpointTest.healthIsUpAndShowsNoDetails"
+```
+
+The report is in `build\reports\tests\test\index.html`.
+
+## Settings
+
+All settings come from environment variables.
+
+| Variable | Default | Used by |
+|---|---|---|
+| `SPENDCAIRN_DB_URL` | `jdbc:postgresql://localhost:5432/spendcairn` | The backend |
+| `SPENDCAIRN_DB_USER` | `sc_owner` | The backend |
+| `SPENDCAIRN_DB_PASSWORD` | none | The backend |
+| `SPENDCAIRN_TEST_DB_URL` | `jdbc:postgresql://localhost:5432/spendcairn_test` | The tests |
+| `SPENDCAIRN_TEST_DB_USER` | `sc_owner` | The tests |
+| `SPENDCAIRN_TEST_DB_PASSWORD` | none | The tests |
+| `SERVER_PORT` | `8080` | The backend |
+
+## When the database is not running
+
+- **At startup:** the backend stops with an error after a few seconds. It never serves requests with a database it could not update.
+- **While it runs:** `/actuator/health` answers status 503 with `{"status":"DOWN"}` within a few seconds, and `UP` again once the database is back.
 
 ## Documents
 
