@@ -1,0 +1,9 @@
+# Settings for all tests. Spring Boot reads this file on top of the main application.yml, and the
+# values here win.
+
+# Tests use their own database, so that they never touch the one you run the backend with.
+spring:
+  datasource:
+    url: ${SPENDCAIRN_TEST_DB_URL:jdbc:postgresql://localhost:5432/spendcairn_test}
+    username: ${SPENDCAIRN_TEST_DB_USER:sc_owner}
+    password: ${SPENDCAIRN_TEST_DB_PASSWORD:}

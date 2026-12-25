@@ -12,9 +12,9 @@ A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/heal
 |---|---|
 | `build.gradle.kts` | Versions and dependencies. The Spring Boot version also fixes the library versions. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
-| `src/main/resources/application.properties` | All settings. Database settings come from environment variables. |
+| `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
-| `src/test/` | Tests, and `resources/config/application.properties`, which points them at the test database |
+| `src/test/` | Tests, and `resources/config/application.yml`, which points them at the test database |
 
 ## Commands
 
