@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: spend-cairn-api
+
+  # Database. The password comes only from the environment, never from this repository.
+  datasource:
+    url: ${SPENDCAIRN_DB_URL:jdbc:postgresql://localhost:5432/spendcairn}
+    username: ${SPENDCAIRN_DB_USER:sc_owner}
+    password: ${SPENDCAIRN_DB_PASSWORD:}
+    hikari:
+      # How long to wait for a connection, and for the check that an open one still works, in
+      # milliseconds. The Android app gives up on a health request after 5 seconds, so both must
+      # stay well below that. Otherwise a stopped database looks like a server that cannot be
+      # reached.
+      connection-timeout: 3000
+      validation-timeout: 2000
+
+# The environment variable SERVER_PORT changes it.
+server:
+  port: 8080
+
+# Only the health endpoint exists, and it shows the status without any details.
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      access: read-only
+      show-components: never
+      show-details: never
+      probes:
+        enabled: false

@@ -1,0 +1,5 @@
+# The Gradle scripts must keep the line endings their own shell needs, also when
+# Git on Windows converts line endings (core.autocrlf).
+/gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
