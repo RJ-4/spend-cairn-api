@@ -3,3 +3,5 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+# Shell scripts run on Linux, so keep Linux line endings on every PC.
+*.sh text eol=lf

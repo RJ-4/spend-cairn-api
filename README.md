@@ -142,7 +142,22 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 
 The server runs this service from a Docker image, built from the `Dockerfile`: Java 25 without its development tools, and the jar. It runs as an account without rights and listens on port 8080. Only the files named in `.dockerignore` go into the build.
 
-On every push, GitHub builds the image on an ARM machine, as the server has, starts it, calls its health endpoint and scans it with Trivy. It needs a PostgreSQL database, so CI starts an empty one for it. The image is not stored. All high and critical findings are listed in the run, and those that have a fix fail it. You do not need Docker on your PC.
+On every push, GitHub builds the image on an ARM machine, as the server has, starts it, calls its health endpoint and scans it with Trivy. It needs a PostgreSQL database, so CI starts an empty one for it. A push stores no image. All high and critical findings are listed in the run, and those that have a fix fail it. You do not need Docker on your PC.
+
+## Release a new version
+
+On GitHub: **Actions → Release → Run workflow**, on `main`. Choose patch (the default), minor or major.
+
+The release runs all the checks of a push again. Then it stores the image that passed them in Amazon ECR, under the next version number, and tags the commit, for example `v0.1.0`. The run's summary shows the number. If a check fails, nothing is stored and no number is used. On any other branch, it runs the checks and then refuses to store.
+
+The repository needs the secret `AWS_ROLE_ARN`, as the [AWS setup guide](https://github.com/RJ-4/spend-cairn/blob/main/docs/aws-setup.md) describes.
+
+If a run stored the image but failed at "Tag the commit", add the tag to that commit by hand. Otherwise the next release works out the same number again, and ECR refuses it:
+
+```
+git tag v0.1.0 <commit>
+git push origin v0.1.0
+```
 
 ## Documents
 
