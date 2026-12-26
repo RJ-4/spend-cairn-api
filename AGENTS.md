@@ -12,6 +12,7 @@ A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/heal
 |---|---|
 | `build.gradle.kts` | Versions, dependencies and the coverage check. The Spring Boot version also fixes the library versions. |
 | `gradle.lockfile` | The exact version of every library. Written by Gradle, not by hand. |
+| `Dockerfile`, `.dockerignore` | The server image. CI builds, starts and scans it. Docker is not needed on the PC. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
@@ -49,6 +50,7 @@ Sections 3 to 8 of the design explain these.
 - **Health:** the only actuator endpoint, with no details. It answers 503 `DOWN` when the database cannot be reached. It must answer well within the 5 seconds the Android app waits, or the app reports an unreachable server, so keep the connection timeouts below that.
 - **Database account:** the backend connects as `sc_owner`, which owns the databases and runs the migrations. `sc_app` (design 3.1) does not exist yet.
 - **Flyway on PostgreSQL 19:** Flyway 12.11.0 works, but warns that it is verified only up to 18. Do not hide the warning. When Flyway or PostgreSQL changes, run the tests and check it again.
+- **Server image:** `.dockerignore` lets in only the files it names, so that local secret files stay out. Add a new file that the build needs, or the image job fails.
 - **Gradle:** `gradlew` must stay executable in Git (`git add --chmod=+x gradlew`), because Windows does not record it and Linux CI needs it. Update the wrapper with its `wrapper` task and the published distribution checksum.
 - **Javadoc:** every class, record, interface, constructor and method has it, private and test ones too. Say the purpose and use `@param`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 

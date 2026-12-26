@@ -1,0 +1,13 @@
+# Docker gets only the files named here, so that a secret file on a PC can never get into
+# an image. A new file that the build needs must be added.
+**
+!gradlew
+!gradle/wrapper
+!build.gradle.kts
+!settings.gradle.kts
+!gradle.lockfile
+!src/main
+
+# Never, also inside the folders above.
+**/application-local*
+**/.env*

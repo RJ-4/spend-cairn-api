@@ -138,6 +138,12 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 - **At startup:** the backend stops with an error after a few seconds. It never serves requests with a database it could not update.
 - **While it runs:** `/actuator/health` answers status 503 with `{"status":"DOWN"}` within a few seconds, and `UP` again once the database is back.
 
+## Server image
+
+The server runs this service from a Docker image, built from the `Dockerfile`: Java 25 without its development tools, and the jar. It runs as an account without rights and listens on port 8080. Only the files named in `.dockerignore` go into the build.
+
+On every push, GitHub builds the image on an ARM machine, as the server has, starts it, calls its health endpoint and scans it with Trivy. It needs a PostgreSQL database, so CI starts an empty one for it. The image is not stored. All high and critical findings are listed in the run, and those that have a fix fail it. You do not need Docker on your PC.
+
 ## Documents
 
 - [Specification](https://github.com/RJ-4/spend-cairn/blob/main/docs/spec.md)
