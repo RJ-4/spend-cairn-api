@@ -74,6 +74,81 @@ jobs:
             build/test-results/
           retention-days: 14
 
+  image:
+    name: Server image
+    # ARM, the same processor type as the server.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      TRIVY_VERSION: 0.77.0
+      # The checksum of the ARM file, from that release. Change both together.
+      TRIVY_SHA256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    services:
+      # A new, empty PostgreSQL, as in the test job.
+      postgres:
+        image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres"
+          --health-interval 5s
+          --health-retries 12
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Built to prove that it can be, and never stored.
+      - name: Build the image
+        run: docker build --tag spend-cairn-api:ci .
+
+      - name: Create the database
+        run: >
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1
+          -c "CREATE ROLE sc_owner LOGIN"
+          -c "CREATE DATABASE spendcairn OWNER sc_owner"
+
+      # Healthy means that it started, ran the migrations and reaches the database. It must
+      # also not run as root. The host's network lets it reach the database on localhost.
+      - name: Start the image and call its health endpoint
+        run: |
+          docker run --detach --name app --network host spend-cairn-api:ci
+          for attempt in $(seq 30); do
+            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+              test "$(docker exec app id -u)" != 0
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs app
+          exit 1
+
+      # The same checks on the download as in the Trivy job below, with the ARM file.
+      - name: Install Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          file="trivy_${TRIVY_VERSION}_Linux-ARM64.tar.gz"
+          curl -sSfLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${file}"
+          echo "${TRIVY_SHA256}  ${file}" | sha256sum --check
+          tar -xzf "$file" trivy
+
+      # The image holds an operating system too. Its flaws often have no fix yet, so they
+      # are listed here and do not fail the run (decision 0007 in spend-cairn).
+      - name: List all high and critical findings in the image
+        run: >
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity HIGH,CRITICAL
+          --no-progress --disable-telemetry --skip-version-check spend-cairn-api:ci
+
+      # A finding that has a fix stops the build (SEC-7).
+      - name: Fail on findings that have a fix
+        run: >
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity HIGH,CRITICAL
+          --ignore-unfixed --exit-code 1 --no-progress --disable-telemetry --skip-version-check
+          spend-cairn-api:ci
+
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
