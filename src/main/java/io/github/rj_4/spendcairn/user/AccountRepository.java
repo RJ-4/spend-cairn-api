@@ -52,6 +52,18 @@ class AccountRepository {
     }
 
     /**
+     * Reads the display name of an account.
+     *
+     * @param userId the account
+     * @return the name
+     * @throws org.springframework.dao.DataAccessException if there is no such account, or the database
+     *                                                     cannot be read
+     */
+    String findDisplayName(UUID userId) {
+        return jdbc.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class, userId);
+    }
+
+    /**
      * Adds an account.
      *
      * @param userId      the ID of the new account

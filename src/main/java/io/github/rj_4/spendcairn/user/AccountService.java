@@ -55,6 +55,18 @@ public class AccountService {
     }
 
     /**
+     * Gives the display name of an account.
+     *
+     * @param userId the account
+     * @return the name
+     * @throws org.springframework.dao.DataAccessException if there is no such account, or the database
+     *                                                     cannot be read
+     */
+    String displayNameOf(UUID userId) {
+        return accounts.findDisplayName(userId);
+    }
+
+    /**
      * Turns the name at Google into a display name of 1 to 50 characters.
      *
      * @param googleName the name at Google, or null

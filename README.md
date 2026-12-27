@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. It checks a Google login and creates the account, but gives no session yet, so no feature can be used.
+**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and log out. Every other request needs a session, which ends after 30 days without use. No feature for expenses exists yet.
 
 ## What it will do
 
@@ -13,7 +13,7 @@ The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal exp
 
 ## Technology
 
-Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens), Flyway and PostgreSQL 19.
+Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens and of each request's session), Flyway and PostgreSQL 19.
 
 ## What you need
 

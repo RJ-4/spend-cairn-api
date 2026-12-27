@@ -36,6 +36,22 @@ public final class LocalHttp {
     }
 
     /**
+     * Sends a GET request with an {@code Authorization} header.
+     *
+     * @param port          the port the application listens on
+     * @param path          the path to request, starting with {@code /}
+     * @param authorization the value of the header, such as {@code Bearer ...}, or null to send none
+     * @return the status code, headers and body of the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives within 5
+     *                              seconds
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    public static HttpResponse<String> get(int port, String path, String authorization)
+            throws IOException, InterruptedException {
+        return send(authorized(request(port, path), authorization));
+    }
+
+    /**
      * Sends a POST request with a JSON body to the application on this PC.
      *
      * @param port the port the application listens on
@@ -48,9 +64,38 @@ public final class LocalHttp {
      */
     public static HttpResponse<String> post(int port, String path, String json)
             throws IOException, InterruptedException {
-        return send(request(port, path)
+        return post(port, path, json, null);
+    }
+
+    /**
+     * Sends a POST request with a JSON body and an {@code Authorization} header.
+     *
+     * @param port          the port the application listens on
+     * @param path          the path to request, starting with {@code /}
+     * @param json          the body, or an empty string for none
+     * @param authorization the value of the header, such as {@code Bearer ...}, or null to send none
+     * @return the status code, headers and body of the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives within 5
+     *                              seconds
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    public static HttpResponse<String> post(int port, String path, String json, String authorization)
+            throws IOException, InterruptedException {
+        return send(authorized(request(port, path), authorization)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json)));
+    }
+
+    /**
+     * Adds an {@code Authorization} header to a request.
+     *
+     * @param request       the request
+     * @param authorization the value of the header, or null to add none
+     * @return the same request
+     * @throws IllegalArgumentException if the value cannot be sent in a header
+     */
+    private static HttpRequest.Builder authorized(HttpRequest.Builder request, String authorization) {
+        return authorization == null ? request : request.header("Authorization", authorization);
     }
 
     /**

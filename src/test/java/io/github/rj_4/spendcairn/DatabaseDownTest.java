@@ -60,6 +60,31 @@ class DatabaseDownTest {
     }
 
     /**
+     * Checks that a request with a token, while the database cannot be reached, gets a server error
+     * and not 401. A 401 would make the app forget its token and ask the user to log in again.
+     *
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     * @throws AssertionError       if the status code or the code is different
+     */
+    @Test
+    void auth6ADatabaseThatCannotBeReachedDoesNotEndASession() throws IOException, InterruptedException {
+        try (ConfigurableApplicationContext application = startWithoutDatabase(
+                "--spring.flyway.enabled=false",
+                "--spring.datasource.hikari.initialization-fail-timeout=-1")) {
+            int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+            // As in the health test, so that the slow first request is not the one that is timed.
+            LocalHttp.get(port, "/");
+
+            HttpResponse<String> response = LocalHttp.get(port, "/api/v1/me", "Bearer made-up-token");
+
+            assertThat(response.statusCode()).isEqualTo(500);
+            assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+            assertThat(response.body()).contains("\"code\":\"INTERNAL_SERVER_ERROR\"");
+        }
+    }
+
+    /**
      * Starts the application on a free port, with a database address where nothing listens.
      *
      * @param settings more settings, each written as {@code --name=value}
