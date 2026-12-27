@@ -215,18 +215,6 @@ class ExpenseRetryTest extends ExpenseApiTestBase {
     }
 
     /**
-     * Reads a stored expense of the test's user as text, with the times it was written.
-     *
-     * @param id the ID of the expense
-     * @return the whole row
-     * @throws org.springframework.dao.DataAccessException if there is no such expense
-     */
-    private String row(Object id) {
-        return userTransaction.execute(userId, () -> jdbcTemplate.queryForObject(
-                "SELECT expense::text FROM expense WHERE id = ?::uuid", String.class, id));
-    }
-
-    /**
      * Sends two requests of the test's user from two threads that start together.
      *
      * @param first  one request
@@ -245,25 +233,6 @@ class ExpenseRetryTest extends ExpenseApiTestBase {
                     }))
                     .toList();
             return List.of(sent.get(0).get(10, TimeUnit.SECONDS), sent.get(1).get(10, TimeUnit.SECONDS));
-        }
-    }
-
-    /**
-     * Waits until some statement in the database waits for a lock, which here is the second insert.
-     *
-     * @throws AssertionError        if none does within 3 seconds
-     * @throws IllegalStateException if the thread is interrupted
-     */
-    private void awaitAWaitingStatement() {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) == 0) {
-            assertThat(System.nanoTime()).as("a statement that waits").isLessThan(deadline);
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
         }
     }
 }

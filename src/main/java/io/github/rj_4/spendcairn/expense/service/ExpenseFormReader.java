@@ -2,25 +2,30 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.expense.model.Category;
+import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
+import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
 import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.expense.model.PaymentMode;
 import io.github.rj_4.spendcairn.expense.model.RepaymentStatus;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * Checks what a caller sent for an expense and turns it into one that can be stored (MON-1 to MON-4,
- * MON-8, EXP-5). It reports every refused field at once, and no message repeats a sent value.
+ * Checks what a caller sent for an expense, a new one or an edit, and turns it into values that can be
+ * stored (MON-1 to MON-4, MON-8, EXP-5). It reports every refused field at once, and no message repeats
+ * a sent value.
  */
 @Component
 class ExpenseFormReader {
@@ -70,6 +75,75 @@ class ExpenseFormReader {
      *                      request
      */
     NewExpense read(ExpenseForm form) {
+        return read(form, RepaymentStatus.PENDING);
+    }
+
+    /**
+     * Checks an edit (EXP-6): the sent values are put over the stored ones, and the expense as it would
+     * then be is checked by the rules of a new one. So a refused field can be one that was not sent, such
+     * as the stored amount paid when the bill is lowered below it. A stored repayment status stays unless
+     * one is sent or nothing is expected back any more (MON-4).
+     *
+     * @param stored  the expense as it is stored
+     * @param changes what the caller sent
+     * @return the values to store, with the category null if none was sent
+     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseForm)} says
+     */
+    NewExpense readEdit(ExpenseDetails stored, ExpenseEditForm changes) {
+        ExpenseForm after = new ExpenseForm(
+                stored.id().toString(),
+                sentOr(changes.date(), stored.date().toString()),
+                sentOr(changes.description(), stored.description()),
+                sentOr(changes.notes(), stored.notes()),
+                sentOr(changes.paymentMode(), stored.paymentMode().name()),
+                sentOr(changes.billAmount(), text(stored.billAmount())),
+                sentOr(changes.paidAmount(), text(stored.paidAmount())),
+                sentOr(changes.expectedBackAmount(), text(stored.expectedBackAmount())),
+                changes.repaymentStatus(),
+                changes.category());
+        return read(after, stored.repaymentStatus() == null ? RepaymentStatus.PENDING : stored.repaymentStatus());
+    }
+
+    /**
+     * Reads the version that an edit started from (EXP-7). Any whole number is taken: whether it is the
+     * stored one is for the caller to tell.
+     *
+     * @param value what was sent, or null
+     * @return the number
+     * @throws ApiException 400 {@code INVALID_EXPENSE} with {@code errors.version} if none was sent or it
+     *                      is not a whole JSON number
+     */
+    BigInteger version(Object value) {
+        // What the JSON reader gives for a number without a decimal point or an exponent.
+        if (value instanceof Integer || value instanceof Long || value instanceof BigInteger) {
+            return new BigInteger(value.toString());
+        }
+        throw invalid(Map.of("version", value == null ? REQUIRED : "Must be a whole number."));
+    }
+
+    /**
+     * Reads an ID written in the usual 36-character form.
+     *
+     * @param value what was sent, or null
+     * @return the ID, or nothing if the value is not text of that form
+     *
+     * Throws no exceptions.
+     */
+    static Optional<UUID> uuid(Object value) {
+        return value instanceof String text && UUID_FORM.matcher(text).matches()
+                ? Optional.of(UUID.fromString(text))
+                : Optional.empty();
+    }
+
+    /**
+     * Checks every field of an expense.
+     *
+     * @param form         the values of all fields
+     * @param statusIfNone the repayment status if none is given and an amount is expected back
+     * @return the values to store
+     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseForm)} says
+     */
+    private NewExpense read(ExpenseForm form, RepaymentStatus statusIfNone) {
         Map<String, String> errors = new LinkedHashMap<>();
         UUID id = id(form.id(), errors);
         LocalDate date = date(form.date(), errors);
@@ -87,15 +161,51 @@ class ExpenseFormReader {
                 ? BigDecimal.ZERO
                 : amountUpTo("expectedBackAmount", form.expectedBackAmount(), paidAmount,
                         "Must not be more than the amount paid.", errors);
-        RepaymentStatus repaymentStatus = repaymentStatus(form.repaymentStatus(), expectedBackAmount, errors);
+        RepaymentStatus repaymentStatus =
+                repaymentStatus(form.repaymentStatus(), expectedBackAmount, statusIfNone, errors);
         Category category = category(form.category(), errors);
 
         if (!errors.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EXPENSE", "The expense is not valid.",
-                    Map.of("errors", errors));
+            throw invalid(errors);
         }
         return new NewExpense(id, date, description, notes, paymentMode, billAmount, paidAmount, expectedBackAmount,
                 repaymentStatus, category);
+    }
+
+    /**
+     * Makes the refusal of an expense.
+     *
+     * @param errors one message for each refused field
+     * @return the refusal
+     * @throws NullPointerException if {@code errors} is null or holds a null
+     */
+    private static ApiException invalid(Map<String, String> errors) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EXPENSE", "The expense is not valid.",
+                Map.of("errors", errors));
+    }
+
+    /**
+     * Picks the value of an edited field.
+     *
+     * @param sent   what the caller sent, or null if the field was not sent
+     * @param stored the stored value, or null if there is none
+     * @return the sent value, or else the stored one
+     *
+     * Throws no exceptions.
+     */
+    private static Object sentOr(Object sent, Object stored) {
+        return sent != null ? sent : stored;
+    }
+
+    /**
+     * Writes a stored amount as a caller would send it.
+     *
+     * @param amount the amount
+     * @return the text, such as {@code 500.00}
+     * @throws ArithmeticException if the amount has more than 2 decimals, which the database refuses
+     */
+    private static String text(BigDecimal amount) {
+        return amount.setScale(2).toPlainString();
     }
 
     /**
@@ -110,12 +220,12 @@ class ExpenseFormReader {
     private static UUID id(Object value, Map<String, String> errors) {
         if (value == null) {
             errors.put("id", REQUIRED);
-        } else if (value instanceof String text && UUID_FORM.matcher(text).matches()) {
-            return UUID.fromString(text);
-        } else {
-            errors.put("id", "Must be a UUID.");
+            return null;
         }
-        return null;
+        return uuid(value).orElseGet(() -> {
+            errors.put("id", "Must be a UUID.");
+            return null;
+        });
     }
 
     /**
@@ -319,17 +429,19 @@ class ExpenseFormReader {
      *
      * @param value              what was sent, or null
      * @param expectedBackAmount the amount expected back, or null if it was refused
+     * @param statusIfNone       the status if none was sent and an amount is expected back: Pending for a
+     *                           new expense, and the stored one for an edit
      * @param errors             takes the message if the value is refused
-     * @return the status that was sent, or Pending if none was and an amount is expected back, or null
+     * @return the status that was sent, or else {@code statusIfNone} if an amount is expected back, or null
      *         if there is none
      *
      * Throws no exceptions.
      */
-    private static RepaymentStatus repaymentStatus(
-            Object value, BigDecimal expectedBackAmount, Map<String, String> errors) {
+    private static RepaymentStatus repaymentStatus(Object value, BigDecimal expectedBackAmount,
+            RepaymentStatus statusIfNone, Map<String, String> errors) {
         boolean nothingExpected = expectedBackAmount != null && expectedBackAmount.signum() == 0;
         if (value == null) {
-            return expectedBackAmount == null || nothingExpected ? null : RepaymentStatus.PENDING;
+            return expectedBackAmount == null || nothingExpected ? null : statusIfNone;
         }
         if (nothingExpected) {
             errors.put("repaymentStatus", "Allowed only with an expected back amount above 0.");

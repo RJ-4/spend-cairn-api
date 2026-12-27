@@ -7,9 +7,11 @@ import io.github.rj_4.spendcairn.expense.model.Category;
 import io.github.rj_4.spendcairn.expense.model.CategorySource;
 import io.github.rj_4.spendcairn.expense.model.Expense;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
+import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
 import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
+import java.math.BigInteger;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -61,6 +63,144 @@ public class ExpenseService {
     public AddedExpense add(UUID userId, ExpenseForm form) {
         NewExpense expense = expenseFormReader.read(form);
         return userTransaction.execute(userId, () -> insertOrFindSame(userId, expense));
+    }
+
+    /**
+     * Gives one expense of a user.
+     *
+     * @param userId the user of the session
+     * @param id     the ID as the caller wrote it
+     * @return the stored expense
+     * @throws ApiException 404 {@code NOT_FOUND} if the user has no expense with this ID (SEC-1)
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public ExpenseDetails get(UUID userId, String id) {
+        UUID expenseId = expenseId(id);
+        return userTransaction.execute(userId, () -> details(find(userId, expenseId)));
+    }
+
+    /**
+     * Edits an expense of a user (EXP-6): the sent fields change and the others stay. The expense is looked
+     * up before anything that was sent is checked, so that another user's is answered as one that does not
+     * exist, whatever was sent. Of two edits that start from the same version, one is taken (EXP-7). The
+     * expense date changes only if it is sent, also when the repayment status does (MON-7).
+     *
+     * @param userId the user of the session
+     * @param id     the ID as the caller wrote it
+     * @param form   what the caller sent
+     * @return the expense after the edit, with its version raised by 1
+     * @throws ApiException 404 {@code NOT_FOUND} if the user has no expense with this ID, also if it was
+     *                      deleted while the edit ran, 400 {@code INVALID_EXPENSE} if the version or a
+     *                      field is refused, and 409 {@code EXPENSE_CHANGED} if the version is not the
+     *                      stored one
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
+     *                                                              written
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public ExpenseDetails edit(UUID userId, String id, ExpenseEditForm form) {
+        UUID expenseId = expenseId(id);
+        return userTransaction.execute(userId, () -> update(userId, expenseId, form));
+    }
+
+    /**
+     * Removes an expense of a user for good (EXP-8). The app asks for confirmation first.
+     *
+     * @param userId the user of the session
+     * @param id     the ID as the caller wrote it
+     * @throws ApiException 404 {@code NOT_FOUND} if the user has no expense with this ID (SEC-1)
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be written
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public void delete(UUID userId, String id) {
+        UUID expenseId = expenseId(id);
+        int removed = userTransaction.execute(userId,
+                () -> expenseRepository.deleteByIdAndUserId(expenseId, userId));
+        if (removed == 0) {
+            throw notFound();
+        }
+    }
+
+    /**
+     * Checks an edit and writes it. It runs in the user's transaction.
+     *
+     * @param userId    the user of the session
+     * @param expenseId the ID of the expense
+     * @param form      what the caller sent
+     * @return the expense after the edit
+     * @throws ApiException as {@link #edit} says
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    private ExpenseDetails update(UUID userId, UUID expenseId, ExpenseEditForm form) {
+        Expense stored = find(userId, expenseId);
+        BigInteger version = expenseFormReader.version(form.version());
+        if (!version.equals(BigInteger.valueOf(stored.getVersion()))) {
+            throw changedElsewhere();
+        }
+        NewExpense changed = expenseFormReader.readEdit(details(stored), form);
+        int updated = expenseRepository.updateIfVersion(expenseId, userId, stored.getVersion(), changed.date(),
+                changed.description(), changed.notes(), changed.paymentMode(), changed.billAmount(),
+                changed.paidAmount(), changed.expectedBackAmount(), changed.repaymentStatus());
+        if (updated == 0) {
+            // Another request changed or removed the expense after it was read above.
+            find(userId, expenseId);
+            throw changedElsewhere();
+        }
+        if (changed.category() != null) {
+            expenseRepository.updateCategory(expenseId, userId, changed.category(), CategorySource.USER);
+        }
+        // Read again, because the database works out some amounts (MON-5).
+        return details(find(userId, expenseId));
+    }
+
+    /**
+     * Finds an expense of a user. It runs in the user's transaction.
+     *
+     * @param userId    the user of the session
+     * @param expenseId the ID of the expense
+     * @return the row
+     * @throws ApiException 404 {@code NOT_FOUND} if the user has none with this ID
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private Expense find(UUID userId, UUID expenseId) {
+        return expenseRepository.findByIdAndUserId(expenseId, userId).orElseThrow(ExpenseService::notFound);
+    }
+
+    /**
+     * Reads the ID of an address. Text that is no ID is answered as an ID that no expense has.
+     *
+     * @param id the ID as the caller wrote it
+     * @return the ID
+     * @throws ApiException 404 {@code NOT_FOUND} if the text is not a UUID of the usual form
+     */
+    private static UUID expenseId(String id) {
+        return ExpenseFormReader.uuid(id).orElseThrow(ExpenseService::notFound);
+    }
+
+    /**
+     * Makes the refusal of an ID that the user has no expense with.
+     *
+     * @return the refusal, the same whether another user holds the ID or nobody does (SEC-1)
+     *
+     * Throws no exceptions.
+     */
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "There is no such expense.");
+    }
+
+    /**
+     * Makes the refusal of an edit that started from an older version (EXP-7).
+     *
+     * @return the refusal
+     *
+     * Throws no exceptions.
+     */
+    private static ApiException changedElsewhere() {
+        return new ApiException(HttpStatus.CONFLICT, "EXPENSE_CHANGED",
+                "The expense was changed elsewhere. Get the latest version and try again.");
     }
 
     /**
