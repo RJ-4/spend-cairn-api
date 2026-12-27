@@ -317,7 +317,10 @@ class GoogleLoginTest {
                 bad("forged: signed with the public key as a shared secret", GoogleLoginTest::signedWithPublicKey),
                 bad("algorithm other than RS256",
                         login -> sign(login.good(), FakeGoogle.KEY, JWSAlgorithm.RS384)),
-                bad("expired", login -> sign(login.good().expirationTime(Date.from(now.minusSeconds(120))))),
+                // Issued before it ended, as a real token is, or the token is refused for that instead.
+                bad("expired", login -> sign(login.good()
+                        .issueTime(Date.from(now.minusSeconds(3720)))
+                        .expirationTime(Date.from(now.minusSeconds(120))))),
                 bad("without an expiry", login -> sign(login.good().expirationTime(null))),
                 bad("not valid yet", login -> sign(login.good().notBeforeTime(Date.from(now.plusSeconds(600))))),
                 bad("made for another app", login -> sign(login.good().audience("other-app.apps.example.com"))),
