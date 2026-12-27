@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn.expense;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.rj_4.spendcairn.LocalHttp;
+import java.io.IOException;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
@@ -367,6 +368,26 @@ class ExpenseAddTest extends ExpenseApiTestBase {
     }
 
     /**
+     * A refusal is answered in the API's format although the {@code Accept} header asks for it in a
+     * character set that JSON is not written in: a refused expense, an ID that is taken, a body that
+     * cannot be read and a request without a session.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void aRefusalIgnoresACharacterSetThatItCannotBeWrittenIn() throws Exception {
+        Map<String, Object> stored = request();
+        body(201, add(stored));
+        String refused = objectMapper.writeValueAsString(with(request(), "billAmount", "0"));
+        String taken = objectMapper.writeValueAsString(with(stored, "billAmount", "600"));
+
+        assertRefusal(400, "INVALID_EXPENSE", refused, authorization);
+        assertRefusal(409, "EXPENSE_ID_CONFLICT", taken, authorization);
+        assertRefusal(400, "INVALID_REQUEST", "{", authorization);
+        assertRefusal(401, "UNAUTHENTICATED", refused, "Bearer made-up-token");
+    }
+
+    /**
      * A field that the request cannot set, such as the user, is ignored: the expense is the session's
      * (SEC-1).
      *
@@ -396,6 +417,27 @@ class ExpenseAddTest extends ExpenseApiTestBase {
         assertThat(body(403, add(request, "Bearer " + testData.createSession(newUser))).get("code").asString())
                 .isEqualTo("NOTICE_REQUIRED");
         assertThat(stored(newUser, request.get("id"))).isZero();
+    }
+
+    /**
+     * Sends a request to add an expense that asks for the error in ISO-8859-1, and checks the refusal.
+     *
+     * @param status the expected status
+     * @param code   the expected code
+     * @param sent   the body of the request
+     * @param header the {@code Authorization} header
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     * @throws AssertionError       if the answer is different
+     */
+    private void assertRefusal(int status, String code, String sent, String header)
+            throws IOException, InterruptedException {
+        HttpResponse<String> response = LocalHttp.exchange(port, "POST", EXPENSES, BodyPublishers.ofString(sent),
+                "X-App-Version", "0.1.0", "Authorization", header, "Content-Type", "application/json",
+                "Accept", "application/problem+json;charset=ISO-8859-1");
+
+        assertThat(body(status, response).get("code").asString()).isEqualTo(code);
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
     }
 
     /**
