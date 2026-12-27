@@ -16,8 +16,9 @@ import org.springframework.security.oauth2.jwt.JwtException;
 class GoogleTokenVerifierTest {
 
     /**
-     * Checks that many tokens in a row that name unknown keys are each answered as bad, although the
-     * keys are not fetched again for each of them, and that a good token still works afterwards.
+     * Checks that many tokens in a row that name unknown keys are each answered as bad, not as a
+     * failure of the server, although the keys are fetched again for each of them, and that a good
+     * token still works afterwards.
      *
      * @throws AssertionError if one is answered in another way
      */

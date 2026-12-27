@@ -50,6 +50,7 @@ Sections 3 to 8 of the design explain these.
 - **Not found:** another user's expense gives the same 404 as one that does not exist (SEC-1).
 - **SQL:** parameterized queries only.
 - **Errors:** refuse a request with `ApiException`, giving the code the app reads (design section 4). Its text is sent to the caller, so it holds no personal data.
+- **Unexpected errors:** `ApiErrorHandler` logs their types and stack frames without messages, because a database message can quote a row's values (SEC-6). Do not log such an exception itself.
 - **Dates:** "today" is the date in India, from a clock that tests can replace.
 - **Migrations:** each one must also work with the previous version of the backend, so that a rollback works. Never edit one that has reached `main`.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.
