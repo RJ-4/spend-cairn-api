@@ -58,8 +58,7 @@ Sections 3 to 8 of the design explain these.
 - **Request bodies:** JSON with a `Content-Length` of at most 64 KB. A feature that needs more, or streams, must change `BodyLimitFilter` and the design.
 - **SQL:** parameterized queries only.
 - **Errors:** refuse a request with `ApiException`, giving the code the app reads (design section 4). Its text is sent to the caller, so it holds no personal data.
-- **Logs (SEC-6):** `ApprovedFieldsLayout` leaves out every exception message and every message of a library, so log an exception itself, never its message as text. Of our own messages it writes the fixed text without the values filled into it. A value goes in with `addKeyValue`, under a key of `APPROVED_KEYS`; a new key needs the design. Never join a value into the text of a message, and add no appender or encoder without this layout. Never write to `System.out` or call `printStackTrace`.
-- **A shared log:** on a PC, Spring Boot's first line names the Windows user and folder. Cut it before pasting a log anywhere public.
+- **Logs (SEC-6):** `ApprovedFieldsLayout` leaves out every exception message and every message a library writes, also under the name of our class, so log an exception itself, never its message as text. Of our own messages it writes the fixed text without the values filled into it. A value goes in with `addKeyValue`, under a key of `APPROVED_KEYS`; a new key needs the design. Never join a value into the text of a message, and add no appender or encoder without this layout. Never write to `System.out` or call `printStackTrace`.
 - **Dates:** "today" is the date in India, from a clock that tests can replace.
 - **Migrations:** each one must also work with the previous version of the backend, so that a rollback works. Never edit one that has reached `main`.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.

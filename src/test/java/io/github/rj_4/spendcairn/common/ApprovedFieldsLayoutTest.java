@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -50,6 +52,26 @@ class ApprovedFieldsLayoutTest {
         assertThat(output.getAll())
                 .contains(ApprovedFieldsLayoutTest.class.getName() + " - Done for {} status=200")
                 .doesNotContain("planted");
+    }
+
+    /**
+     * Checks Spring Boot's first line, which it logs under the name of the application's class and
+     * which names the user and folder of this PC.
+     *
+     * @param output what is written to the console
+     * @throws AssertionError if the message appears, or the place that logged it is not named
+     */
+    @Test
+    void sec6SpringBootsStartLineNamesNoUserOrFolder(CapturedOutput output) {
+        SpringApplication application = new SpringApplication(Object.class);
+        application.setMainApplicationClass(ApprovedFieldsLayoutTest.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+
+        application.run().close();
+
+        assertThat(output.getAll())
+                .contains(ApprovedFieldsLayoutTest.class.getName() + " at org.springframework.boot.StartupInfoLogger.")
+                .doesNotContain("using Java", "started by");
     }
 
     /**

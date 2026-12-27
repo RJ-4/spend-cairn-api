@@ -19,16 +19,19 @@ import org.slf4j.event.KeyValuePair;
  * libraries, so a new field or library cannot bring personal data into the log by itself.
  *
  * <p>A library's message is left out, because it can quote what a caller sent or what the database
- * holds. So is the message of every exception, its causes and its suppressed exceptions. Of our own
- * loggers, the message is written without the values filled into it, followed by the values named in
- * {@link #APPROVED_KEYS}. Markers and the MDC are never written.
+ * holds. So is the message of every exception, its causes and its suppressed exceptions. Of a message
+ * of our own code, the text is written without the values filled into it, followed by the values named
+ * in {@link #APPROVED_KEYS}. Markers and the MDC are never written.
+ *
+ * <p>A message is our own only if both the logger and the code that logged are ours. A library can
+ * log under the name of our class: a Spring class that ours extends does so.
  */
 public class ApprovedFieldsLayout extends LayoutBase<ILoggingEvent> {
 
-    /** Begins the name of every logger of our own code. */
-    private static final String OWN_LOGGERS = "io.github.rj_4.spendcairn.";
+    /** Begins the name of every class of our own code, and so of its loggers. */
+    private static final String OWN_PACKAGE = "io.github.rj_4.spendcairn.";
 
-    /** The only key-value pairs that are written, and only for our own loggers. */
+    /** The only key-value pairs that are written, and only with a message of our own code. */
     private static final Set<String> APPROVED_KEYS = Set.of("method", "route", "status", "durationMs");
 
     /**
@@ -68,7 +71,7 @@ public class ApprovedFieldsLayout extends LayoutBase<ILoggingEvent> {
                 .append(event.getInstant()).append(' ').append(event.getLevel())
                 .append(" [").append(event.getThreadName()).append("] ")
                 .append(event.getLoggerName());
-        if (event.getLoggerName().startsWith(OWN_LOGGERS)) {
+        if (isOwnMessage(event)) {
             appendOwnMessage(text, event);
         } else {
             appendPlace(text, event);
@@ -81,11 +84,27 @@ public class ApprovedFieldsLayout extends LayoutBase<ILoggingEvent> {
     }
 
     /**
+     * Tells whether our own code wrote the message. The logger's name alone does not show it, because
+     * a Spring class that ours extends logs under the name of our class.
+     *
+     * @param event the event
+     * @return whether the logger and the code that called it are both ours; not if that code is unknown
+     *
+     * Throws no exceptions.
+     */
+    private static boolean isOwnMessage(ILoggingEvent event) {
+        StackTraceElement[] caller = event.getCallerData();
+        return event.getLoggerName().startsWith(OWN_PACKAGE)
+                && caller != null && caller.length > 0
+                && caller[0].getClassName().startsWith(OWN_PACKAGE);
+    }
+
+    /**
      * Writes a message of our own code, without the values filled into it, and the approved key-value
      * pairs.
      *
      * @param text  where to write
-     * @param event the event of one of our loggers
+     * @param event an event that our own code logged
      *
      * Throws no exceptions.
      */
