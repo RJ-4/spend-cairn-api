@@ -25,12 +25,12 @@ class DatabaseCodesTest {
     private static final String SET_CATEGORY_SOURCE = "UPDATE expense SET category_source = ? WHERE id = ?";
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
 
-    private TestData data;
+    private TestData testData;
     private UUID user;
     private UUID expense;
 
@@ -41,9 +41,9 @@ class DatabaseCodesTest {
      */
     @BeforeEach
     void createExpense() {
-        data = new TestData(jdbc, userTransaction);
-        user = data.createUser();
-        expense = data.createExpense(user, "100", "100", "50", "PENDING");
+        testData = new TestData(jdbcTemplate, userTransaction);
+        user = testData.createUser();
+        expense = testData.createExpense(user, "100", "100", "50", "PENDING");
     }
 
     /**
@@ -53,7 +53,7 @@ class DatabaseCodesTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -64,7 +64,7 @@ class DatabaseCodesTest {
     @Test
     void cat1ExpenseWithoutACategoryIsOther() {
         String category = userTransaction.execute(user, () ->
-                jdbc.queryForObject("SELECT category FROM expense WHERE id = ?", String.class, expense));
+                jdbcTemplate.queryForObject("SELECT category FROM expense WHERE id = ?", String.class, expense));
 
         assertThat(category).isEqualTo("OTHER");
     }
@@ -133,9 +133,9 @@ class DatabaseCodesTest {
     void userStatusIsActiveOrBlocked() {
         String setStatus = "UPDATE app_user SET status = ? WHERE id = ?";
 
-        assertThat(jdbc.update(setStatus, "BLOCKED", user)).isOne();
-        assertThat(jdbc.update(setStatus, "ACTIVE", user)).isOne();
-        assertRejectedBy("app_user_status_code", () -> jdbc.update(setStatus, "DELETED", user));
+        assertThat(jdbcTemplate.update(setStatus, "BLOCKED", user)).isOne();
+        assertThat(jdbcTemplate.update(setStatus, "ACTIVE", user)).isOne();
+        assertRejectedBy("app_user_status_code", () -> jdbcTemplate.update(setStatus, "DELETED", user));
     }
 
     /**
@@ -147,9 +147,9 @@ class DatabaseCodesTest {
     void userIdentityProviderIsGoogle() {
         String addIdentity = "INSERT INTO user_identity (provider, subject, user_id) VALUES (?, ?, ?)";
 
-        assertThat(jdbc.update(addIdentity, "GOOGLE", UUID.randomUUID().toString(), user)).isOne();
+        assertThat(jdbcTemplate.update(addIdentity, "GOOGLE", UUID.randomUUID().toString(), user)).isOne();
         assertRejectedBy("user_identity_provider_code",
-                () -> jdbc.update(addIdentity, "OTHER", UUID.randomUUID().toString(), user));
+                () -> jdbcTemplate.update(addIdentity, "OTHER", UUID.randomUUID().toString(), user));
     }
 
     /**
@@ -161,6 +161,6 @@ class DatabaseCodesTest {
      * @throws DataAccessException if the database refuses the code
      */
     private int change(String statement, String code) {
-        return userTransaction.execute(user, () -> jdbc.update(statement, code, expense));
+        return userTransaction.execute(user, () -> jdbcTemplate.update(statement, code, expense));
     }
 }

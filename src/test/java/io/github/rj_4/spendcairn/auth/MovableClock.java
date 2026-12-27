@@ -7,7 +7,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 /** A clock that stands still until a test moves it. */
-final class MovableClock extends Clock {
+public final class MovableClock extends Clock {
 
     /** Where the clock starts. */
     static final Instant START = Instant.parse("2026-01-15T10:00:00Z");
@@ -20,7 +20,7 @@ final class MovableClock extends Clock {
      * @param time how far
      * @throws ArithmeticException if the result is out of range
      */
-    void move(Duration time) {
+    public void move(Duration time) {
         now = now.plus(time);
     }
 

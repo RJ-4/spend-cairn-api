@@ -15,6 +15,14 @@ spring:
       # reached.
       connection-timeout: 3000
       validation-timeout: 2000
+  jpa:
+    # Off, so that no data is loaded lazily after the transaction, without the user that row-level
+    # security needs, and no request keeps its connection until it ends. A query on expense still
+    # needs UserTransaction: outside it, it runs and finds nothing.
+    open-in-view: false
+    hibernate:
+      # Only Flyway changes the schema.
+      ddl-auto: none
   # Migrations run as sc_owner, which owns the tables. Flyway uses the URL of the datasource.
   flyway:
     user: ${SPENDCAIRN_DB_OWNER_USER:sc_owner}

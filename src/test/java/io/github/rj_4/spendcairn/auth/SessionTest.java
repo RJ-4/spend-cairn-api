@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -52,7 +53,7 @@ class SessionTest {
     private static final Duration SECOND = Duration.ofSeconds(1);
     private static final Duration THIRTY_DAYS = Duration.ofDays(30);
 
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @TestBean
     private Clock clock;
@@ -61,7 +62,7 @@ class SessionTest {
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     /**
      * Gives the application the clock of the tests, in place of its own.
@@ -93,7 +94,7 @@ class SessionTest {
      */
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
+        jdbcTemplate.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
                 FakeGoogle.SUBJECT_PREFIX + "%");
         CLOCK.reset();
     }
@@ -127,9 +128,10 @@ class SessionTest {
         String token = logIn(subject, "Test Person");
         UUID userId = accountOf(subject);
 
-        assertThat(jdbc.queryForList("SELECT token_hash FROM login_session WHERE user_id = ?", byte[].class, userId))
+        assertThat(jdbcTemplate.queryForList("SELECT token_hash FROM login_session WHERE user_id = ?", byte[].class,
+                userId))
                 .containsExactly(sha256(token));
-        List<String> rows = jdbc.queryForList("""
+        List<String> rows = jdbcTemplate.queryForList("""
                 SELECT row_to_json(u)::text FROM app_user u WHERE id = ?
                 UNION ALL SELECT row_to_json(i)::text FROM user_identity i WHERE user_id = ?
                 UNION ALL SELECT row_to_json(s)::text FROM login_session s WHERE user_id = ?""",
@@ -359,7 +361,7 @@ class SessionTest {
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
-        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo("INVALID_REQUEST");
+        assertThat(objectMapper.readTree(response.body()).get("code").asString()).isEqualTo("INVALID_REQUEST");
     }
 
     /**
@@ -406,12 +408,13 @@ class SessionTest {
      * @throws InterruptedException if the thread is interrupted
      */
     private String logIn(String subject, String name) throws IOException, InterruptedException {
-        String nonce = json.readTree(LocalHttp.post(port, "/api/v1/auth/nonce", "").body()).get("nonce").asString();
+        String nonce = objectMapper.readTree(LocalHttp.post(port, "/api/v1/auth/nonce", "").body())
+                .get("nonce").asString();
         String idToken = sign(claims(subject, ALLOWED, nonce).claim("name", name));
         HttpResponse<String> response = LocalHttp.post(port, "/api/v1/auth/google",
-                json.writeValueAsString(new AuthController.GoogleLoginRequest(idToken)));
+                objectMapper.writeValueAsString(Map.of("idToken", idToken)));
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body()).get("token").asString();
+        return objectMapper.readTree(response.body()).get("token").asString();
     }
 
     /**
@@ -447,10 +450,10 @@ class SessionTest {
     private void assertUnauthenticated(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
-        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo("UNAUTHENTICATED");
-        assertThat(json.readTree(response.body()).get("status").asInt()).isEqualTo(401);
-        assertThat(json.readTree(response.body()).has("title")).isTrue();
-        assertThat(json.readTree(response.body()).has("detail")).isTrue();
+        assertThat(objectMapper.readTree(response.body()).get("code").asString()).isEqualTo("UNAUTHENTICATED");
+        assertThat(objectMapper.readTree(response.body()).get("status").asInt()).isEqualTo(401);
+        assertThat(objectMapper.readTree(response.body()).has("title")).isTrue();
+        assertThat(objectMapper.readTree(response.body()).has("detail")).isTrue();
     }
 
     /**
@@ -461,7 +464,7 @@ class SessionTest {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     private boolean isStored(String token) {
-        return jdbc.queryForObject("SELECT count(*) FROM login_session WHERE token_hash = ?", Integer.class,
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM login_session WHERE token_hash = ?", Integer.class,
                 (Object) sha256(token)) == 1;
     }
 
@@ -473,7 +476,8 @@ class SessionTest {
      * @throws org.springframework.dao.DataAccessException if there is no such session
      */
     private Instant lastUsed(String token) {
-        return jdbc.queryForObject("SELECT last_used_at FROM login_session WHERE token_hash = ?", Timestamp.class,
+        return jdbcTemplate.queryForObject("SELECT last_used_at FROM login_session WHERE token_hash = ?",
+                Timestamp.class,
                 (Object) sha256(token)).toInstant();
     }
 
@@ -485,7 +489,7 @@ class SessionTest {
      * @throws org.springframework.dao.DataAccessException if there is none
      */
     private UUID accountOf(String subject) {
-        return jdbc.queryForObject("SELECT user_id FROM user_identity WHERE subject = ?", UUID.class, subject);
+        return jdbcTemplate.queryForObject("SELECT user_id FROM user_identity WHERE subject = ?", UUID.class, subject);
     }
 
     /**

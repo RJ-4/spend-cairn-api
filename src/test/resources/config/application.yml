@@ -8,6 +8,10 @@ spring:
     url: ${SPENDCAIRN_TEST_DB_URL:jdbc:postgresql://localhost:5432/spendcairn_test}
     username: ${SPENDCAIRN_TEST_DB_USER:sc_app}
     password: ${SPENDCAIRN_TEST_DB_PASSWORD:}
+    hikari:
+      # The tests keep many applications open at once, and each opens its pool when it starts. With
+      # the usual 10 connections each, PostgreSQL runs out of them.
+      minimum-idle: 1
   flyway:
     user: ${SPENDCAIRN_TEST_DB_OWNER_USER:sc_owner}
     password: ${SPENDCAIRN_TEST_DB_OWNER_PASSWORD:}

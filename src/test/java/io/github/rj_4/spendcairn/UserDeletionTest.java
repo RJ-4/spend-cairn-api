@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class UserDeletionTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
@@ -26,7 +26,7 @@ class UserDeletionTest {
     @Autowired
     private Flyway flyway;
 
-    private TestData data;
+    private TestData testData;
 
     /**
      * Prepares the helper that creates the rows.
@@ -35,7 +35,7 @@ class UserDeletionTest {
      */
     @BeforeEach
     void prepareData() {
-        data = new TestData(jdbc, userTransaction);
+        testData = new TestData(jdbcTemplate, userTransaction);
     }
 
     /**
@@ -45,7 +45,7 @@ class UserDeletionTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -59,7 +59,7 @@ class UserDeletionTest {
         UUID deleted = createUserWithRows();
         UUID kept = createUserWithRows();
 
-        jdbc.update("DELETE FROM app_user WHERE id = ?", deleted);
+        jdbcTemplate.update("DELETE FROM app_user WHERE id = ?", deleted);
 
         assertRowsPerTable(deleted, 0);
         assertRowsPerTable(kept, 1);
@@ -72,13 +72,13 @@ class UserDeletionTest {
      * @throws DataAccessException if a row cannot be added
      */
     private UUID createUserWithRows() {
-        UUID user = data.createUser();
-        jdbc.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
+        UUID user = testData.createUser();
+        jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
                 UUID.randomUUID().toString(), user, "test@example.com");
         // A made-up hash: any bytes that no other session has.
-        jdbc.update("INSERT INTO login_session (token_hash, user_id) VALUES (sha256(convert_to(?, 'UTF8')), ?)",
+        jdbcTemplate.update("INSERT INTO login_session (token_hash, user_id) VALUES (sha256(convert_to(?, 'UTF8')), ?)",
                 UUID.randomUUID().toString(), user);
-        data.createExpense(user);
+        testData.createExpense(user);
         return user;
     }
 
@@ -91,15 +91,15 @@ class UserDeletionTest {
      * @throws DataAccessException if a query fails
      */
     private void assertRowsPerTable(UUID user, int count) {
-        JdbcTemplate owner = new JdbcTemplate(flyway.getConfiguration().getDataSource());
+        JdbcTemplate ownerJdbcTemplate = new JdbcTemplate(flyway.getConfiguration().getDataSource());
 
-        assertThat(owner.queryForObject(
+        assertThat(ownerJdbcTemplate.queryForObject(
                 "SELECT count(*) FROM user_identity WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(count);
-        assertThat(owner.queryForObject(
+        assertThat(ownerJdbcTemplate.queryForObject(
                 "SELECT count(*) FROM login_session WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(count);
-        assertThat(owner.queryForObject(
+        assertThat(ownerJdbcTemplate.queryForObject(
                 "SELECT count(*) FROM expense WHERE user_id = ?", Integer.class, user))
                 .isEqualTo(count);
     }

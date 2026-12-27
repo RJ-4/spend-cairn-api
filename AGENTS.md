@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Instructions for coding agents working on `spend-cairn-api`, the backend of SpendCairn: Java 25, Spring Boot 4.2, Spring Security 7, Flyway and PostgreSQL 19.
+Instructions for coding agents working on `spend-cairn-api`, the backend of SpendCairn: Java 25, Spring Boot 4.2, Spring Security 7, Spring Data JPA (Hibernate), Flyway and PostgreSQL 19.
 
 **Read [`../AGENTS.md`](https://github.com/RJ-4/spend-cairn/blob/main/AGENTS.md) first.** It has the rules for all SpendCairn repositories: how we work, approval before commits, privacy, and how to keep these files current. This repository is normally cloned inside `spend-cairn`, so the shared documents are in `../docs/`. If they are not there, use the link.
 
 ## Status and layout
 
-It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The features are the Google login, sessions, logout, `GET /api/v1/me`, and the privacy notice with its acceptance. Spring Security refuses every request without a session, except those named in `auth/SecurityConfig`, which also adds the checks of every API request: app version, rate limit, body size, blocked user and accepted notice (design 5.3). Everything that is logged holds approved fields only (design 10.1). Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
+It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The features are the Google login, sessions, logout, `GET /api/v1/me`, and the privacy notice with its acceptance. Spring Security refuses every request without a session, except those named in `auth/security/SecurityConfig`, which also adds the checks of every API request: app version, rate limit, body size, blocked user and accepted notice (design 5.3). Everything that is logged holds approved fields only (design 10.1). Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
 
 | Path | Contents |
 |---|---|
@@ -14,9 +14,9 @@ It starts, runs the Flyway migrations and serves `GET /actuator/health`. The dat
 | `gradle.lockfile` | The exact version of every library. Written by Gradle, not by hand. |
 | `Dockerfile`, `.dockerignore` | The server image. CI builds, starts and scans it. Docker is not needed on the PC. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
-| `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. `ApiException` refuses a request, and `ApiErrorHandler` gives every error its format. `ApprovedFieldsLayout` writes every log line, and `RequestLogFilter` logs each API request. |
-| `src/main/java/io/github/rj_4/spendcairn/auth/` | Google login and sessions: the endpoints, the one-time values, the check of Google's ID token, the session tokens, and the security rules and checks of every request (`ApiFilter` and its subclasses) |
-| `src/main/java/io/github/rj_4/spendcairn/user/` | Accounts and their logins, `/api/v1/me`, and the privacy notice, whose text and version are in `PrivacyNoticeConfig`. Other modules use `AccountService`. |
+| `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. `ApiException` refuses a request, and `ApiErrorHandler` gives every error its format. `ApprovedFieldsLayout` writes every log line, and `RequestLogFilter` logs each API request. `AssignedIdEntity` is the base of an entity whose ID we set. |
+| `src/main/java/io/github/rj_4/spendcairn/auth/` | Google login and sessions, in packages by layer: `controller`, `service` (login, sessions, one-time values, the check of Google's ID token), `repository`, `security` (the security rules and the checks of every request, `ApiFilter` and its subclasses), `config` and `model` (entities and records) |
+| `src/main/java/io/github/rj_4/spendcairn/user/` | Accounts and their logins, `/api/v1/me`, and the privacy notice, whose text and version are in `config/PrivacyNoticeConfig`. In packages by layer, as `auth` is. Other modules see only `service`. |
 | `src/main/resources/logback.xml` | Sends everything that is logged through `ApprovedFieldsLayout` |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
@@ -45,28 +45,32 @@ On Windows, Semgrep cannot read the `Dockerfile` with CRLF line endings, and end
 
 Sections 3 to 8 of the design explain these.
 
-- **Layers:** controller, service, repository, inside each module from section 2.3 of the design. A controller has no rules and never calls a repository. A module uses another one through its public service, never through its repository.
+- **Layers:** controller, service, repository, each a package of that name inside its module from section 2.3 of the design; `common` has none. A controller has no rules and never calls a repository. A class is `public` only when another package needs it. `ModuleBoundariesTest` fails when a module uses more of another than its root package and its packages marked `@NamedInterface`, but it does not check the layers.
+- **Names:** a variable that holds a collaborator is named after its type (`accountRepository`, not `accounts`), because short names hid what was called.
 - **Amount columns:** `numeric` without a scale, so that a third decimal is refused and not rounded. A new amount column needs the same two-decimal check. The stored scale varies (`500` or `500.00`), so compare by value.
 - **One formula:** "my expense" and "pending back" are generated columns in PostgreSQL. Do not calculate them anywhere else.
 - **One place for totals:** only `ReportingService` adds up expenses.
 - **Two layers of data separation:** every expense query includes the user ID from the session, and row-level security is on. Keep both.
 - **Not found:** another user's expense gives the same 404 as one that does not exist (SEC-1).
 - **Sessions:** a new endpoint needs a session by itself. Add a path to the open ones in `SecurityConfig` only if the design says it works without login. A controller gets the user's ID with `@AuthenticationPrincipal UUID userId`, never from the request.
-- **Privacy notice:** a new endpoint needs the accepted notice by itself. Add to the exempt ones in `auth/NoticeFilter` only what design 5.3 exempts, each with its method. A test that calls another endpoint with a session accepts the notice first. Design section 4 says how to change the notice.
+- **Privacy notice:** a new endpoint needs the accepted notice by itself. Add to the exempt ones in `auth/security/NoticeFilter` only what design 5.3 exempts, each with its method. A test that calls another endpoint with a session accepts the notice first. Design section 4 says how to change the notice.
 - **401 means "log in again":** the app deletes its token on it, so never answer 401 for a failure of the server.
 - **Filters:** make one with `new` in `SecurityConfig`, not as a bean, which Spring Boot would also run outside Spring Security. A check of API requests extends `ApiFilter`. Add ours before `AnonymousAuthenticationFilter`, in the order they run: one added after another of ours ran after the anonymous user was named, and all callers without a session shared one limit.
 - **Caller's address:** only `request.getRemoteAddr()`, which Tomcat fills from what Caddy forwards. Never read `X-Forwarded-For` yourself: a caller can write it.
 - **Request bodies:** JSON with a `Content-Length` of at most 64 KB. A feature that needs more, or streams, must change `BodyLimitFilter` and the design.
-- **SQL:** parameterized queries only.
+- **Database access:** Spring Data JPA, with one repository for each entity, named after it. Use a derived query first, then `@Query`, and native SQL only for what JPQL cannot say, such as a PostgreSQL function. Reports stay SQL. `JdbcTemplate` is for `UserTransaction` and the tests. Parameterized queries only.
+- **Entities:** they stay in their module; a service gives records or simple values. Map only the columns the code uses, without associations unless one is needed. An entity whose ID we set extends `AssignedIdEntity`, or `save` reads first and overwrites a row that exists. A column that the database fills and the code reads, such as a generated one, is `insertable = false, updatable = false`, and is read again after a save.
+- **Changes:** a changed entity writes all its updatable columns at commit. Where that could undo someone else's change, such as a block, or raise `version`, as the AI's category must not (design 7), use a `@Modifying` query of just those columns. Remove rows with one too: `delete` and `deleteById` fail if the row went meanwhile. A `@Modifying` query needs a transaction, so put `@Transactional` on the service method.
 - **Errors:** refuse a request with `ApiException`, giving the code the app reads (design section 4). Its text is sent to the caller, so it holds no personal data.
 - **Logs (SEC-6):** `ApprovedFieldsLayout` leaves out every exception message and every message a library writes, also under the name of our class, so log an exception itself, never its message as text. Of our own messages it writes the fixed text without the values filled into it. A value goes in with `addKeyValue`, under a key of `APPROVED_KEYS`; a new key needs the design. Never join a value into the text of a message, and add no appender or encoder without this layout. Never write to `System.out` or call `printStackTrace`.
 - **Dates:** "today" is the date in India, from a clock that tests can replace.
 - **Migrations:** each one must also work with the previous version of the backend, so that a rollback works. Never edit one that has reached `main`.
+- **Controllers:** return the response record itself, with `@ResponseStatus` for a fixed success code other than 200. Use `ResponseEntity` only where the status or the headers vary.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.
 - **AI:** redact text before it leaves the backend. Saving an expense never depends on the AI. AI tools can create drafts but never save.
 - **Health:** the only actuator endpoint, with no details. It answers 503 `DOWN` when the database cannot be reached. It must answer well within the 5 seconds the Android app waits, or the app reports an unreachable server, so keep the connection timeouts below that.
 - **Database accounts:** the backend connects as `sc_app`, and the migrations run as `sc_owner`, which owns the tables (design 3.1). Row-level security does not apply to the owner, so never connect the backend as `sc_owner`. No migration can create `sc_app`, and each migration that adds a table must grant `sc_app` its rights.
-- **User data:** run every query on `expense` inside `UserTransaction.execute`. Outside it no rows are visible and none can be written. Do not call it inside another transaction, which it refuses.
+- **User data:** run every query on `expense` inside `UserTransaction.execute`, also the `findById` and `save` that its repository inherits, which otherwise run in a transaction of their own without a user. Outside it no rows are visible and none can be written. Do not call it inside another transaction, which it refuses, so the service method that calls it is not `@Transactional`.
 - **Flyway on PostgreSQL 19:** Flyway 12.11.0 works, but warns that it is verified only up to 18. Do not hide the warning. When Flyway or PostgreSQL changes, run the tests and check it again.
 - **Server image:** `.dockerignore` lets in only the files it names, so that local secret files stay out. Add a new file that the build needs, or the image job fails.
 - **Releases:** `release.yml` stores the image that `ci.yml` built and checked, so never build a second one for it. Keep `--provenance=false`, or ECR may count extra entries among the images it keeps. `.github/scripts/` is the same in `spend-cairn-ai`: change both.
@@ -77,14 +81,16 @@ Sections 3 to 8 of the design explain these.
 
 - Tests need a running PostgreSQL 19 with the test database and the roles `sc_owner` and `sc_app`. The passwords come from `SPENDCAIRN_TEST_DB_PASSWORD` (`sc_app`) and `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` (`sc_owner`), or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
+- A test is in the package of the class it tests when it needs what only that package sees. End-to-end tests of a module, and the helpers that its tests share, are in its root test package.
+- Each application that a test starts opens its connection pool at once, and cached ones stay open. The test settings therefore keep `minimum-idle: 1`, or PostgreSQL runs out of connections.
 - A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it, with an `Authorization` header if given. It adds the app version and a new made-up address to each, so that tests share no rate limit. `LocalHttp.exchange` sends only the headers you give.
-- Only `user/PrivacyNoticeTest` writes the number of the notice's version, so that a new notice breaks no other test. The others take it from `LocalHttp.noticeVersion`, or from `PrivacyNoticeConfig` in the `user` package.
+- Only `user/config/PrivacyNoticeTest` writes the number of the notice's version, so that a new notice breaks no other test. The others take it from `LocalHttp.noticeVersion`, or from `PrivacyNoticeConfig` in the `user/config` package.
 - `auth/SafeLogsTest` plants values in what a caller sends and what is stored, and fails if one is logged. A new endpoint, field or table with personal data adds its values there. To test that a database error logs no value, use an error that quotes it, and check that the test fails when the layout writes exception messages: with row-level security, a refused row of `expense` is not in the error.
 - `TestData.createSession` gives a user a token without a Google login. To move time, replace the `clock` bean with `auth/MovableClock` through `@TestBean`, as in `SessionTest`.
 - `auth/FakeGoogle` signs ID tokens with its own key pair and serves the public key on this PC. A login test points `spendcairn.auth.google-keys-url` at it with `@DynamicPropertySource`. The test settings give a client ID and allowed addresses of their own, and no test calls Google.
 - `TestData` creates made-up users and expenses as `sc_app`, and `assertRejectedBy` checks which constraint refused a statement. Call `deleteUsers()` after each test, or the rows stay in the database.
 - The tests connect as `sc_app`, which cannot read `flyway_schema_history` or change tables. A test that needs the owner's rights uses the data source of the autowired `Flyway` bean: `flyway.getConfiguration().getDataSource()`.
-- To test a database that has gone away, start with `spring.datasource.hikari.initialization-fail-timeout=-1`, as in `DatabaseDownTest`. Otherwise the pool fails at once and the test cannot catch a slow answer.
+- To test a database that has gone away, start with the settings in `DatabaseDownTest`: the pool does not connect first, or it fails at once and the test cannot catch a slow answer, and Hibernate gets the dialect, which it otherwise asks the database for.
 - Test money rules through the API against a real PostgreSQL 19, not an in-memory database. The cases are in section 3.2 of the specification.
 - Tests that use the real PostgreSQL count towards the 80% coverage. Do not replace them with mocks to reach it.
 - Test every new endpoint that returns or changes user data with a second user's IDs.

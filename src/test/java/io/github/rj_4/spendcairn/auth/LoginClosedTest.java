@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.rj_4.spendcairn.LocalHttp;
 import java.io.IOException;
 import java.net.http.HttpResponse;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,25 +25,27 @@ class LoginClosedTest {
     /**
      * Logs in with a token that is good in every way that does not depend on the settings.
      *
-     * @param port     the port of the application
-     * @param jdbc     reads the database
-     * @param audience the client ID in the token
+     * @param port         the port of the application
+     * @param jdbcTemplate reads the database
+     * @param audience     the client ID in the token
      * @return the status of the answer
      * @throws IOException          if a request fails
      * @throws InterruptedException if the thread is interrupted
      * @throws AssertionError       if an account was created
      */
-    private static int logIn(int port, JdbcTemplate jdbc, String audience)
+    private static int logIn(int port, JdbcTemplate jdbcTemplate, String audience)
             throws IOException, InterruptedException {
-        ObjectMapper json = new ObjectMapper();
-        String nonce = json.readTree(LocalHttp.post(port, "/api/v1/auth/nonce", "").body()).get("nonce").asString();
+        ObjectMapper objectMapper = new ObjectMapper();
+        String nonce = objectMapper.readTree(LocalHttp.post(port, "/api/v1/auth/nonce", "").body())
+                .get("nonce").asString();
         String subject = newSubject();
         String token = sign(claims(subject, "allowed.one@example.com", nonce).audience(audience));
 
         HttpResponse<String> response = LocalHttp.post(port, "/api/v1/auth/google",
-                json.writeValueAsString(new AuthController.GoogleLoginRequest(token)));
+                objectMapper.writeValueAsString(Map.of("idToken", token)));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_identity WHERE subject = ?", Integer.class, subject))
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM user_identity WHERE subject = ?", Integer.class,
+                subject))
                 .isZero();
         return response.statusCode();
     }
@@ -57,7 +60,7 @@ class LoginClosedTest {
         private int port;
 
         @Autowired
-        private JdbcTemplate jdbc;
+        private JdbcTemplate jdbcTemplate;
 
         /**
          * Makes the application take Google's keys from this PC.
@@ -78,8 +81,8 @@ class LoginClosedTest {
          */
         @Test
         void auth1NobodyCanLogIn() throws Exception {
-            assertThat(logIn(port, jdbc, FakeGoogle.CLIENT_ID)).isEqualTo(401);
-            assertThat(logIn(port, jdbc, "")).isEqualTo(401);
+            assertThat(logIn(port, jdbcTemplate, FakeGoogle.CLIENT_ID)).isEqualTo(401);
+            assertThat(logIn(port, jdbcTemplate, "")).isEqualTo(401);
         }
     }
 
@@ -93,7 +96,7 @@ class LoginClosedTest {
         private int port;
 
         @Autowired
-        private JdbcTemplate jdbc;
+        private JdbcTemplate jdbcTemplate;
 
         /**
          * Makes the application take Google's keys from this PC.
@@ -114,7 +117,7 @@ class LoginClosedTest {
          */
         @Test
         void auth3NobodyCanLogIn() throws Exception {
-            assertThat(logIn(port, jdbc, FakeGoogle.CLIENT_ID)).isEqualTo(403);
+            assertThat(logIn(port, jdbcTemplate, FakeGoogle.CLIENT_ID)).isEqualTo(403);
         }
     }
 }

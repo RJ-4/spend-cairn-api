@@ -23,14 +23,14 @@ import java.util.UUID;
  * Stands in for Google in tests: it has its own key pair, publishes the public key on this PC, and
  * signs ID tokens with the private one. No test calls Google.
  */
-final class FakeGoogle {
+public final class FakeGoogle {
 
     /** The client ID that the test settings give the application. */
-    static final String CLIENT_ID = "test-web-client.apps.example.com";
+    public static final String CLIENT_ID = "test-web-client.apps.example.com";
 
     static final RSAKey KEY = newKey("test-key");
 
-    private static final HttpServer SERVER = publish(KEY);
+    private static final HttpServer HTTP_SERVER = publish(KEY);
 
     /**
      * Prevents instances, because the class has only static members.
@@ -47,8 +47,8 @@ final class FakeGoogle {
      *
      * Throws no exceptions.
      */
-    static String keysUrl() {
-        return "http://127.0.0.1:" + SERVER.getAddress().getPort() + "/certs";
+    public static String keysUrl() {
+        return "http://127.0.0.1:" + HTTP_SERVER.getAddress().getPort() + "/certs";
     }
 
     /**
@@ -58,7 +58,7 @@ final class FakeGoogle {
      * @return the key pair
      * @throws IllegalStateException if the key cannot be made
      */
-    static RSAKey newKey(String keyId) {
+    public static RSAKey newKey(String keyId) {
         try {
             return new RSAKeyGenerator(2048).keyID(keyId).generate();
         } catch (JOSEException failure) {
@@ -77,7 +77,7 @@ final class FakeGoogle {
      *
      * Throws no exceptions.
      */
-    static JWTClaimsSet.Builder claims(String subject, String email, String nonce) {
+    public static JWTClaimsSet.Builder claims(String subject, String email, String nonce) {
         Instant now = Instant.now();
         return new JWTClaimsSet.Builder()
                 .issuer("https://accounts.google.com")
@@ -98,7 +98,7 @@ final class FakeGoogle {
      * @return the token
      * @throws IllegalStateException if signing fails
      */
-    static String sign(JWTClaimsSet.Builder claims) {
+    public static String sign(JWTClaimsSet.Builder claims) {
         return sign(claims, KEY, JWSAlgorithm.RS256);
     }
 
@@ -111,7 +111,7 @@ final class FakeGoogle {
      * @return the token
      * @throws IllegalStateException if signing fails
      */
-    static String sign(JWTClaimsSet.Builder claims, RSAKey key, JWSAlgorithm algorithm) {
+    public static String sign(JWTClaimsSet.Builder claims, RSAKey key, JWSAlgorithm algorithm) {
         SignedJWT token = new SignedJWT(
                 new JWSHeader.Builder(algorithm).keyID(key.getKeyID()).build(), claims.build());
         try {
@@ -129,7 +129,7 @@ final class FakeGoogle {
      *
      * Throws no exceptions.
      */
-    static String newSubject() {
+    public static String newSubject() {
         return SUBJECT_PREFIX + UUID.randomUUID();
     }
 
@@ -146,17 +146,17 @@ final class FakeGoogle {
     private static HttpServer publish(RSAKey key) {
         byte[] body = new JWKSet(List.of(key.toPublicJWK())).toString().getBytes(StandardCharsets.UTF_8);
         try {
-            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/certs", exchange -> {
+            HttpServer httpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            httpServer.createContext("/certs", exchange -> {
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
                 try (OutputStream out = exchange.getResponseBody()) {
                     out.write(body);
                 }
             });
-            server.setExecutor(null);
-            server.start();
-            return server;
+            httpServer.setExecutor(null);
+            httpServer.start();
+            return httpServer;
         } catch (IOException failure) {
             throw new IllegalStateException(failure);
         }

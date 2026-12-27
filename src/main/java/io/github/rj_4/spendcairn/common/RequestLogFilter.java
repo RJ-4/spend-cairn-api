@@ -55,19 +55,19 @@ class RequestLogFilter extends OncePerRequestFilter {
      * Passes the request on and then logs it. A request whose failure nothing has answered is logged
      * with status 500, which the server then gives it.
      *
-     * @param request  the request
-     * @param response the answer
-     * @param chain    what comes after this filter
+     * @param request     the request
+     * @param response    the answer
+     * @param filterChain what comes after this filter
      * @throws ServletException if a later filter or the endpoint throws it
      * @throws IOException      if the request or the answer cannot be read or written
      */
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         long start = System.nanoTime();
         boolean answered = false;
         try {
-            chain.doFilter(request, response);
+            filterChain.doFilter(request, response);
             answered = true;
         } finally {
             Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);

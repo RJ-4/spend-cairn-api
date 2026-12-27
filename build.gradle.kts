@@ -20,6 +20,9 @@ repositories {
     mavenCentral()
 }
 
+// Spring Boot's version list does not name Spring Modulith, which checks the borders between modules.
+val modulithVersion = "2.2.0"
+
 // gradle.lockfile lists the exact version of every library. The build fails if it would use
 // another one, and Trivy reads the file to find libraries with known flaws.
 dependencyLocking {
@@ -31,18 +34,24 @@ dependencyLocking {
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
-    implementation("org.springframework.boot:spring-boot-starter-jdbc")
-    // Refuses every request without a session, except the few that auth/SecurityConfig names.
+    // Includes the JDBC starter, whose JdbcTemplate UserTransaction and the tests use.
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    // Refuses every request without a session, except the few that auth/security/SecurityConfig names.
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Checks Google's signed ID tokens.
     implementation("org.springframework.security:spring-security-oauth2-jose")
+
+    // Only the @NamedInterface mark of a package that other modules may use. The server does not need it.
+    compileOnly("org.springframework.modulith:spring-modulith-api:$modulithVersion")
 
     // Flyway needs a separate module for PostgreSQL.
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // ModuleBoundariesTest: fails when a module uses what another one keeps to itself.
+    testImplementation("org.springframework.modulith:spring-modulith-core:$modulithVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

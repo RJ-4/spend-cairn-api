@@ -21,20 +21,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 public final class TestData {
 
-    private final JdbcTemplate jdbc;
+    private final JdbcTemplate jdbcTemplate;
     private final UserTransaction userTransaction;
     private final List<UUID> users = new ArrayList<>();
 
     /**
      * Prepares a helper that works with the application's own database account.
      *
-     * @param jdbc            runs the statements as that account
+     * @param jdbcTemplate    runs the statements as that account
      * @param userTransaction sets the user for the statements that row security protects
      *
      * Throws no exceptions.
      */
-    public TestData(JdbcTemplate jdbc, UserTransaction userTransaction) {
-        this.jdbc = jdbc;
+    public TestData(JdbcTemplate jdbcTemplate, UserTransaction userTransaction) {
+        this.jdbcTemplate = jdbcTemplate;
         this.userTransaction = userTransaction;
     }
 
@@ -46,7 +46,7 @@ public final class TestData {
      */
     public UUID createUser() {
         UUID userId = UUID.randomUUID();
-        jdbc.update("INSERT INTO app_user (id, display_name) VALUES (?, ?)", userId, "Test user");
+        jdbcTemplate.update("INSERT INTO app_user (id, display_name) VALUES (?, ?)", userId, "Test user");
         users.add(userId);
         return userId;
     }
@@ -62,7 +62,7 @@ public final class TestData {
     public String createSession(UUID userId) {
         String token = "test-token-" + UUID.randomUUID();
         try {
-            jdbc.update("INSERT INTO login_session (token_hash, user_id) VALUES (?, ?)",
+            jdbcTemplate.update("INSERT INTO login_session (token_hash, user_id) VALUES (?, ?)",
                     MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)), userId);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
@@ -115,7 +115,7 @@ public final class TestData {
      */
     public int insertExpense(UUID expenseId, UUID userId, String billAmount, String paidAmount,
             String expectedBackAmount, String repaymentStatus) {
-        return jdbc.update("""
+        return jdbcTemplate.update("""
                 INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
                                      paid_amount, expected_back_amount, repayment_status, category_source)
                 VALUES (?, ?, ?, 'Test expense', 'UPI', ?, ?, ?, ?, 'DEFAULT')
@@ -130,7 +130,7 @@ public final class TestData {
      * @throws org.springframework.dao.DataAccessException if a row cannot be removed
      */
     public void deleteUsers() {
-        users.forEach(userId -> jdbc.update("DELETE FROM app_user WHERE id = ?", userId));
+        users.forEach(userId -> jdbcTemplate.update("DELETE FROM app_user WHERE id = ?", userId));
         users.clear();
     }
 

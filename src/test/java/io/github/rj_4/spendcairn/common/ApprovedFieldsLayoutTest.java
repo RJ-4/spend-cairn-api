@@ -63,11 +63,11 @@ class ApprovedFieldsLayoutTest {
      */
     @Test
     void sec6SpringBootsStartLineNamesNoUserOrFolder(CapturedOutput output) {
-        SpringApplication application = new SpringApplication(Object.class);
-        application.setMainApplicationClass(ApprovedFieldsLayoutTest.class);
-        application.setWebApplicationType(WebApplicationType.NONE);
+        SpringApplication springApplication = new SpringApplication(Object.class);
+        springApplication.setMainApplicationClass(ApprovedFieldsLayoutTest.class);
+        springApplication.setWebApplicationType(WebApplicationType.NONE);
 
-        application.run().close();
+        springApplication.run().close();
 
         assertThat(output.getAll())
                 .contains(ApprovedFieldsLayoutTest.class.getName() + " at org.springframework.boot.StartupInfoLogger.")

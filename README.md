@@ -13,7 +13,7 @@ The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal exp
 
 ## Technology
 
-Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens and of each request's session), Flyway and PostgreSQL 19.
+Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens and of each request's session), Spring Data JPA (Hibernate), Flyway and PostgreSQL 19.
 
 ## What you need
 

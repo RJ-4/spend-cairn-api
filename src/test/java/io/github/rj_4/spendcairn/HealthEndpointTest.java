@@ -21,7 +21,7 @@ class HealthEndpointTest {
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
@@ -65,14 +65,14 @@ class HealthEndpointTest {
             "/actuator/health/diskSpace",
             "/actuator/health/liveness"})
     void nothingElseIsExposed(String path) throws IOException, InterruptedException {
-        TestData data = new TestData(jdbc, userTransaction);
+        TestData testData = new TestData(jdbcTemplate, userTransaction);
         try {
-            String token = data.createSession(data.createUser());
+            String token = testData.createSession(testData.createUser());
 
             assertThat(LocalHttp.get(port, path).statusCode()).isEqualTo(401);
             assertThat(LocalHttp.get(port, path, "Bearer " + token).statusCode()).isEqualTo(404);
         } finally {
-            data.deleteUsers();
+            testData.deleteUsers();
         }
     }
 }

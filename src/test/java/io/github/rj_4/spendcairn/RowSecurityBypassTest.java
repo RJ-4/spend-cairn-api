@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class RowSecurityBypassTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
@@ -32,7 +32,7 @@ class RowSecurityBypassTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private TestData data;
+    private TestData testData;
     private UUID user;
 
     /**
@@ -42,9 +42,9 @@ class RowSecurityBypassTest {
      */
     @BeforeEach
     void createUser() {
-        data = new TestData(jdbc, userTransaction);
-        user = data.createUser();
-        data.createExpense(user);
+        testData = new TestData(jdbcTemplate, userTransaction);
+        user = testData.createUser();
+        testData.createExpense(user);
     }
 
     /**
@@ -54,7 +54,7 @@ class RowSecurityBypassTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -65,12 +65,12 @@ class RowSecurityBypassTest {
      */
     @Test
     void sec1ApplicationAccountCannotBypassRowSecurity() {
-        String account = jdbc.queryForObject("SELECT current_user", String.class);
-        Boolean superuser = jdbc.queryForObject(
+        String account = jdbcTemplate.queryForObject("SELECT current_user", String.class);
+        Boolean superuser = jdbcTemplate.queryForObject(
                 "SELECT rolsuper FROM pg_roles WHERE rolname = current_user", Boolean.class);
-        Boolean bypassesRowSecurity = jdbc.queryForObject(
+        Boolean bypassesRowSecurity = jdbcTemplate.queryForObject(
                 "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user", Boolean.class);
-        Boolean memberOfTheOwner = jdbc.queryForObject(
+        Boolean memberOfTheOwner = jdbcTemplate.queryForObject(
                 "SELECT pg_has_role(current_user, relowner, 'MEMBER') FROM pg_class "
                         + "WHERE oid = 'expense'::regclass",
                 Boolean.class);
@@ -96,11 +96,11 @@ class RowSecurityBypassTest {
             "DROP POLICY own_rows ON expense",
             "CREATE POLICY all_rows ON expense USING (true)"})
     void sec1ApplicationAccountCannotChangeRowSecurity(String statement) {
-        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
 
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             status.setRollbackOnly();
-            jdbc.execute(statement);
+            jdbcTemplate.execute(statement);
         })).isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("must be owner");
@@ -116,7 +116,7 @@ class RowSecurityBypassTest {
         String owner = tableOwner();
 
         assertThatThrownBy(() -> userTransaction.execute(user, () ->
-                jdbc.queryForObject("SELECT set_config('role', ?, true)", String.class, owner)))
+                jdbcTemplate.queryForObject("SELECT set_config('role', ?, true)", String.class, owner)))
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("permission denied");
@@ -131,8 +131,8 @@ class RowSecurityBypassTest {
     @Test
     void sec1TurningRowSecurityOffMakesAQueryFail() {
         assertThatThrownBy(() -> userTransaction.execute(user, () -> {
-            jdbc.execute("SET LOCAL row_security = off");
-            return jdbc.queryForObject("SELECT count(*) FROM expense", Integer.class);
+            jdbcTemplate.execute("SET LOCAL row_security = off");
+            return jdbcTemplate.queryForObject("SELECT count(*) FROM expense", Integer.class);
         })).isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("row-level security policy");
@@ -156,7 +156,7 @@ class RowSecurityBypassTest {
         }
 
         // information_schema.role_table_grants would leave out grants to PUBLIC.
-        List<String> granted = jdbc.queryForList("""
+        List<String> granted = jdbcTemplate.queryForList("""
                 SELECT c.relname || ' ' || p
                 FROM pg_class c
                 CROSS JOIN unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES',
@@ -175,7 +175,7 @@ class RowSecurityBypassTest {
      * @throws DataAccessException if the query fails
      */
     private String tableOwner() {
-        return jdbc.queryForObject(
+        return jdbcTemplate.queryForObject(
                 "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'expense'::regclass",
                 String.class);
     }

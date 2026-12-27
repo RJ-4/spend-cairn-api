@@ -206,8 +206,8 @@ public final class LocalHttp {
      * @throws InterruptedException if the thread is interrupted while waiting
      */
     private static HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        try (HttpClient httpClient = HttpClient.newHttpClient()) {
+            return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 }

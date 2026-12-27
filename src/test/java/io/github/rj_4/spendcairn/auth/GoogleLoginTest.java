@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -56,13 +57,13 @@ class GoogleLoginTest {
     private static final String ALLOWED = "allowed.one@example.com";
     private static final String LOGIN = "/api/v1/auth/google";
 
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @LocalServerPort
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     /**
      * Makes the application take Google's keys from this PC.
@@ -83,7 +84,7 @@ class GoogleLoginTest {
      */
     @AfterEach
     void deleteAccounts() {
-        jdbc.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
+        jdbcTemplate.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
                 FakeGoogle.SUBJECT_PREFIX + "%");
     }
 
@@ -99,8 +100,8 @@ class GoogleLoginTest {
         HttpResponse<String> response = logIn(sign(claims(subject, ALLOWED, newNonce())));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(json.readTree(response.body()).get("token").asString()).hasSize(43);
-        assertThat(jdbc.queryForMap("""
+        assertThat(objectMapper.readTree(response.body()).get("token").asString()).hasSize(43);
+        assertThat(jdbcTemplate.queryForMap("""
                 SELECT u.display_name, u.status, i.provider, i.email FROM app_user u
                 JOIN user_identity i ON i.user_id = u.id WHERE i.subject = ?""", subject))
                 .containsEntry("display_name", "Test Person")
@@ -138,9 +139,10 @@ class GoogleLoginTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(accountOf(subject)).isEqualTo(account);
-        assertThat(jdbc.queryForObject("SELECT email FROM user_identity WHERE subject = ?", String.class, subject))
+        assertThat(jdbcTemplate.queryForObject("SELECT email FROM user_identity WHERE subject = ?", String.class,
+                subject))
                 .isEqualTo("changed.address@example.com");
-        assertThat(jdbc.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class, account))
+        assertThat(jdbcTemplate.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class, account))
                 .isEqualTo("Test Person");
     }
 
@@ -177,11 +179,11 @@ class GoogleLoginTest {
             tokens.add(sign(claims(subject, ALLOWED, newNonce()).claim("name", name)));
         }
 
-        CyclicBarrier start = new CyclicBarrier(together);
-        try (ExecutorService threads = Executors.newFixedThreadPool(together)) {
+        CyclicBarrier startBarrier = new CyclicBarrier(together);
+        try (ExecutorService executorService = Executors.newFixedThreadPool(together)) {
             List<Future<Integer>> statuses = tokens.stream()
-                    .map(token -> threads.submit(() -> {
-                        start.await();
+                    .map(token -> executorService.submit(() -> {
+                        startBarrier.await();
                         return logIn(token).statusCode();
                     }))
                     .toList();
@@ -190,7 +192,8 @@ class GoogleLoginTest {
             }
         }
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE display_name = ?", Integer.class, name))
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM app_user WHERE display_name = ?", Integer.class,
+                name))
                 .isEqualTo(1);
     }
 
@@ -210,7 +213,7 @@ class GoogleLoginTest {
         assertThat(logIn(sign(claims(subject, ALLOWED, newNonce()).claim("name", googleName))).statusCode())
                 .isEqualTo(200);
 
-        assertThat(jdbc.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class,
+        assertThat(jdbcTemplate.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class,
                 accountOf(subject))).isEqualTo(expected);
     }
 
@@ -382,7 +385,7 @@ class GoogleLoginTest {
      */
     @Test
     void errorsOfSpringCarryACodeToo() throws Exception {
-        String token = json.readTree(logIn(sign(claims(newSubject(), ALLOWED, newNonce()))).body())
+        String token = objectMapper.readTree(logIn(sign(claims(newSubject(), ALLOWED, newNonce()))).body())
                 .get("token").asString();
         assertThat(LocalHttp.post(port, "/api/v1/me/notice-acceptance",
                 "{\"version\":" + LocalHttp.noticeVersion(port) + ",\"adult\":true}",
@@ -431,7 +434,7 @@ class GoogleLoginTest {
     private String newNonce() throws IOException, InterruptedException {
         HttpResponse<String> response = LocalHttp.post(port, "/api/v1/auth/nonce", "");
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body()).get("nonce").asString();
+        return objectMapper.readTree(response.body()).get("nonce").asString();
     }
 
     /**
@@ -443,7 +446,7 @@ class GoogleLoginTest {
      * @throws InterruptedException if the thread is interrupted
      */
     private HttpResponse<String> logIn(String idToken) throws IOException, InterruptedException {
-        return LocalHttp.post(port, LOGIN, json.writeValueAsString(new AuthController.GoogleLoginRequest(idToken)));
+        return LocalHttp.post(port, LOGIN, objectMapper.writeValueAsString(Map.of("idToken", idToken)));
     }
 
     /**
@@ -457,10 +460,10 @@ class GoogleLoginTest {
     private void assertProblem(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
-        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo(code);
-        assertThat(json.readTree(response.body()).get("status").asInt()).isEqualTo(status);
-        assertThat(json.readTree(response.body()).has("title")).isTrue();
-        assertThat(json.readTree(response.body()).has("detail")).isTrue();
+        assertThat(objectMapper.readTree(response.body()).get("code").asString()).isEqualTo(code);
+        assertThat(objectMapper.readTree(response.body()).get("status").asInt()).isEqualTo(status);
+        assertThat(objectMapper.readTree(response.body()).has("title")).isTrue();
+        assertThat(objectMapper.readTree(response.body()).has("detail")).isTrue();
     }
 
     /**
@@ -471,7 +474,8 @@ class GoogleLoginTest {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     private int accounts(String subject) {
-        return jdbc.queryForObject("SELECT count(*) FROM user_identity WHERE subject = ?", Integer.class, subject);
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM user_identity WHERE subject = ?", Integer.class,
+                subject);
     }
 
     /**
@@ -482,7 +486,7 @@ class GoogleLoginTest {
      * @throws org.springframework.dao.DataAccessException if there is none
      */
     private UUID accountOf(String subject) {
-        return jdbc.queryForObject("SELECT user_id FROM user_identity WHERE subject = ?", UUID.class, subject);
+        return jdbcTemplate.queryForObject("SELECT user_id FROM user_identity WHERE subject = ?", UUID.class, subject);
     }
 
     /**

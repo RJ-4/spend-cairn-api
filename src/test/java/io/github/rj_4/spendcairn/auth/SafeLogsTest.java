@@ -12,7 +12,10 @@ import io.github.rj_4.spendcairn.LocalHttp;
 import io.github.rj_4.spendcairn.SpendCairnApplication;
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.user.AccountService;
+import io.github.rj_4.spendcairn.user.model.UserIdentity;
+import io.github.rj_4.spendcairn.user.model.UserIdentityKey;
+import io.github.rj_4.spendcairn.user.repository.UserIdentityRepository;
+import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.io.IOException;
 import java.net.Socket;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,24 +63,27 @@ class SafeLogsTest {
     private static final String ME = "/api/v1/me";
     private static final String ACCEPT = "/api/v1/me/notice-acceptance";
 
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** Every value that must not be logged. */
     private final List<String> planted = new ArrayList<>();
 
     @MockitoSpyBean
-    private AccountService accounts;
+    private AccountService accountService;
+
+    @Autowired
+    private UserIdentityRepository userIdentityRepository;
 
     @LocalServerPort
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
 
-    private TestData data;
+    private TestData testData;
 
     /**
      * Points the login at the keys of the fake Google.
@@ -97,7 +104,7 @@ class SafeLogsTest {
      */
     @BeforeEach
     void prepare() {
-        data = new TestData(jdbc, userTransaction);
+        testData = new TestData(jdbcTemplate, userTransaction);
     }
 
     /**
@@ -107,8 +114,8 @@ class SafeLogsTest {
      */
     @AfterEach
     void cleanUp() {
-        data.deleteUsers();
-        jdbc.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
+        testData.deleteUsers();
+        jdbcTemplate.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
                 FakeGoogle.SUBJECT_PREFIX + "%");
     }
 
@@ -121,7 +128,7 @@ class SafeLogsTest {
      */
     @Test
     void sec6NothingACallerSendsIsLogged(CapturedOutput output) throws Exception {
-        String token = data.createSession(data.createUser());
+        String token = testData.createSession(testData.createUser());
         secret(token);
         String authorization = "Bearer " + token;
 
@@ -160,7 +167,7 @@ class SafeLogsTest {
         assertStatus(400, LocalHttp.post(port, GOOGLE, "{\"" + plant("Field") + "\": \"" + plant("Value") + "\"}"));
         assertStatus(401, LocalHttp.post(port, GOOGLE, "{\"idToken\": \"" + plant("NotAToken") + "\"}"));
         assertStatus(413, LocalHttp.post(port, GOOGLE,
-                "{\"idToken\": \"" + plant("Huge").repeat(BodyLimitFilter.MAX_BYTES / 4) + "\"}"));
+                "{\"idToken\": \"" + plant("Huge").repeat(64 * 1024 / 4) + "\"}"));
         assertStatus(411, LocalHttp.exchange(port, "POST", GOOGLE,
                 BodyPublishers.fromPublisher(BodyPublishers.ofString(plant("Chunked"))),
                 "X-App-Version", "0.1.0", "Content-Type", "application/json"));
@@ -201,7 +208,7 @@ class SafeLogsTest {
         HttpResponse<String> login = logIn(sign(claims(subject("Person"), ALLOWED, nonce())
                 .claim("name", plant("PersonName"))));
         assertStatus(200, login);
-        String token = json.readTree(login.body()).get("token").asString();
+        String token = objectMapper.readTree(login.body()).get("token").asString();
         secret(token);
         assertStatus(200, LocalHttp.get(port, ME, "Bearer " + token));
         assertStatus(204, LocalHttp.post(port, "/api/v1/auth/logout", "", "Bearer " + token));
@@ -222,28 +229,35 @@ class SafeLogsTest {
      */
     @Test
     void sec6ADatabaseErrorLogsNoData(CapturedOutput output) throws Exception {
-        UUID userId = data.createUser();
-        jdbc.update("UPDATE app_user SET display_name = ? WHERE id = ?", plant("StoredName"), userId);
-        String authorization = "Bearer " + data.createSession(userId);
+        UUID userId = testData.createUser();
+        jdbcTemplate.update("UPDATE app_user SET display_name = ? WHERE id = ?", plant("StoredName"), userId);
+        String authorization = "Bearer " + testData.createSession(userId);
         String description = plant("Expense");
         String value = plant("SqlValue");
-        UUID expenseId = data.createExpense(userId);
+        UUID expenseId = testData.createExpense(userId);
         userTransaction.execute(userId,
-                () -> jdbc.update("UPDATE expense SET description = ? WHERE id = ?", description, expenseId));
+                () -> jdbcTemplate.update("UPDATE expense SET description = ? WHERE id = ?", description, expenseId));
+
+        String subject = subject("Stored");
+        jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id) VALUES ('GOOGLE', ?, ?)",
+                subject, userId);
 
         // The check of every logged-in request reads the database, and here fails in it.
         List<Answer<Boolean>> failures = List.of(
                 // "Failing row contains (...)", with the stored name and the new value.
-                call -> jdbc.update("UPDATE app_user SET status = ? WHERE id = ?", value, userId) > 0,
+                call -> jdbcTemplate.update("UPDATE app_user SET status = ? WHERE id = ?", value, userId) > 0,
                 // "invalid input syntax for type integer: ...", with the value itself.
-                call -> jdbc.queryForObject("SELECT ?::int", Integer.class, value) > 0,
+                call -> jdbcTemplate.queryForObject("SELECT ?::int", Integer.class, value) > 0,
                 // "invalid input syntax for type integer: ...", with the description of the expense. A
                 // refused row would not show it: with row-level security, PostgreSQL leaves the row out.
-                call -> userTransaction.execute(userId, () -> jdbc.queryForObject(
-                        "SELECT description::int FROM expense WHERE id = ?", Integer.class, expenseId)) > 0);
+                call -> userTransaction.execute(userId, () -> jdbcTemplate.queryForObject(
+                        "SELECT description::int FROM expense WHERE id = ?", Integer.class, expenseId)) > 0,
+                // Hibernate logs a failed statement itself: "Key (provider, subject)=(...) already exists".
+                call -> userIdentityRepository.save(new UserIdentity(
+                        new UserIdentityKey("GOOGLE", subject), userId, value)) != null);
 
         for (Answer<Boolean> failure : failures) {
-            doAnswer(failure).when(accounts).isBlocked(userId);
+            doAnswer(failure).when(accountService).isBlocked(userId);
             assertStatus(500, LocalHttp.get(port, ME, authorization));
         }
 
@@ -251,6 +265,7 @@ class SafeLogsTest {
         assertThat(output.getAll())
                 .contains("org.springframework.dao.DataIntegrityViolationException",
                         "Caused by: org.postgresql.util.PSQLException (SQLSTATE 23514)", "(SQLSTATE 22P02)",
+                        "(SQLSTATE 23505)", "org.hibernate",
                         "\tat " + SafeLogsTest.class.getName())
                 .contains("status=500");
     }
@@ -361,7 +376,7 @@ class SafeLogsTest {
      * @throws InterruptedException if the thread is interrupted while waiting
      */
     private String nonce() throws IOException, InterruptedException {
-        JsonNode answer = json.readTree(LocalHttp.post(port, NONCE, "").body());
+        JsonNode answer = objectMapper.readTree(LocalHttp.post(port, NONCE, "").body());
         String nonce = answer.get("nonce").asString();
         secret(nonce);
         return nonce;
@@ -379,7 +394,7 @@ class SafeLogsTest {
         secret(idToken);
         secret(idToken.split("\\.")[1]);
         return LocalHttp.post(port, GOOGLE,
-                json.writeValueAsString(new AuthController.GoogleLoginRequest(idToken)));
+                objectMapper.writeValueAsString(Map.of("idToken", idToken)));
     }
 
     /**

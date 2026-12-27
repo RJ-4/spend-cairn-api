@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.rj_4.spendcairn.LocalHttp;
 import java.io.IOException;
 import java.net.http.HttpResponse;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -32,15 +33,15 @@ class LoginServerErrorTest {
      */
     @Test
     void auth1KeysOutOfReachGiveAServerErrorWithACode() throws IOException, InterruptedException {
-        ObjectMapper json = new ObjectMapper();
+        ObjectMapper objectMapper = new ObjectMapper();
         String token = sign(claims(newSubject(), "allowed.one@example.com", "nonce"));
 
         HttpResponse<String> response = LocalHttp.post(port, "/api/v1/auth/google",
-                json.writeValueAsString(new AuthController.GoogleLoginRequest(token)));
+                objectMapper.writeValueAsString(Map.of("idToken", token)));
 
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
-        JsonNode problem = json.readTree(response.body());
+        JsonNode problem = objectMapper.readTree(response.body());
         assertThat(problem.get("code").asString()).isEqualTo("INTERNAL_SERVER_ERROR");
         assertThat(problem.get("status").asInt()).isEqualTo(500);
         assertThat(problem.get("title").asString()).isEqualTo("Internal Server Error");

@@ -12,25 +12,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Runs database work for one user. It names the user to PostgreSQL for one transaction, so that
  * row-level security shows and accepts only that user's rows (SEC-1, design section 3.1). Outside
- * such a transaction no expenses are visible.
+ * such a transaction no expenses are visible. Repositories and {@code JdbcTemplate} both use the
+ * transaction's connection.
  */
 @Component
 public class UserTransaction {
 
-    private final TransactionTemplate transaction;
-    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transactionTemplate;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * Creates the runner.
      *
      * @param transactionManager starts, commits and rolls back the transactions
-     * @param jdbc               sets the user, on the same connection as the transaction
+     * @param jdbcTemplate       sets the user, on the same connection as the transaction
      *
      * Throws no exceptions.
      */
-    public UserTransaction(PlatformTransactionManager transactionManager, JdbcTemplate jdbc) {
-        this.transaction = new TransactionTemplate(transactionManager);
-        this.jdbc = jdbc;
+    public UserTransaction(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -55,9 +56,9 @@ public class UserTransaction {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("A transaction is already active, so its user cannot be changed");
         }
-        return transaction.execute(status -> {
+        return transactionTemplate.execute(status -> {
             // True makes the setting end with the transaction, so a reused connection has no user.
-            jdbc.queryForObject("select set_config('app.user_id', ?, true)", String.class, userId.toString());
+            jdbcTemplate.queryForObject("select set_config('app.user_id', ?, true)", String.class, userId.toString());
             return work.get();
         });
     }

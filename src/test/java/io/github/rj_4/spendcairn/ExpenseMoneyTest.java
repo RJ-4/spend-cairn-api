@@ -25,12 +25,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ExpenseMoneyTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
 
-    private TestData data;
+    private TestData testData;
     private UUID user;
 
     /**
@@ -40,8 +40,8 @@ class ExpenseMoneyTest {
      */
     @BeforeEach
     void createUser() {
-        data = new TestData(jdbc, userTransaction);
-        user = data.createUser();
+        testData = new TestData(jdbcTemplate, userTransaction);
+        user = testData.createUser();
     }
 
     /**
@@ -51,7 +51,7 @@ class ExpenseMoneyTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -79,7 +79,7 @@ class ExpenseMoneyTest {
             """)
     void mon5MyExpenseAndPendingBackFollowTheAcceptanceTable(int scenario, String bill, String paid,
             String expectedBack, String status, BigDecimal myExpense, BigDecimal pendingBack) {
-        UUID expense = data.createExpense(user, bill, paid, expectedBack, status);
+        UUID expense = testData.createExpense(user, bill, paid, expectedBack, status);
 
         assertCalculated(expense, myExpense, pendingBack);
     }
@@ -91,7 +91,7 @@ class ExpenseMoneyTest {
      */
     @Test
     void mon8AmountsWithPaiseAreCalculatedExactly() {
-        UUID expense = data.createExpense(user, "1234.56", "1234.56", "0.01", "PENDING");
+        UUID expense = testData.createExpense(user, "1234.56", "1234.56", "0.01", "PENDING");
 
         assertCalculated(expense, new BigDecimal("1234.55"), new BigDecimal("0.01"));
     }
@@ -112,7 +112,7 @@ class ExpenseMoneyTest {
             "10, 10, 0.001, PENDING"})
     void mon8MoreThanTwoDecimalsAreRejected(String bill, String paid, String expectedBack, String status) {
         assertRejectedBy("expense_amounts_two_decimals",
-                () -> data.createExpense(user, bill, paid, expectedBack, status));
+                () -> testData.createExpense(user, bill, paid, expectedBack, status));
     }
 
     /**
@@ -123,7 +123,7 @@ class ExpenseMoneyTest {
     @Test
     void mon2PaidMoreThanTheBillIsRejected() {
         assertRejectedBy("expense_paid_within_bill",
-                () -> data.createExpense(user, "500", "600", "0", null));
+                () -> testData.createExpense(user, "500", "600", "0", null));
     }
 
     /**
@@ -134,7 +134,7 @@ class ExpenseMoneyTest {
     @Test
     void mon3ExpectedBackMoreThanPaidIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, "2000", "1800", "2000", "PENDING"));
+                () -> testData.createExpense(user, "2000", "1800", "2000", "PENDING"));
     }
 
     /**
@@ -147,7 +147,7 @@ class ExpenseMoneyTest {
     @ParameterizedTest
     @CsvSource({"0.01", "100000000", "500.000"})
     void mon8SmallestAndLargestBillAreAccepted(String bill) {
-        data.createExpense(user, bill, bill, "0", null);
+        testData.createExpense(user, bill, bill, "0", null);
     }
 
     /**
@@ -160,7 +160,7 @@ class ExpenseMoneyTest {
     @ParameterizedTest
     @CsvSource({"0, 0", "100000000.01, 100000000.01", "-1, 0"})
     void mon1AndMon8BillOutsideTheRangeIsRejected(String bill, String paid) {
-        assertRejectedBy("expense_bill_range", () -> data.createExpense(user, bill, paid, "0", null));
+        assertRejectedBy("expense_bill_range", () -> testData.createExpense(user, bill, paid, "0", null));
     }
 
     /**
@@ -173,7 +173,7 @@ class ExpenseMoneyTest {
     @Test
     void mon2NegativeAmountPaidIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, "100", "-1", "0", null));
+                () -> testData.createExpense(user, "100", "-1", "0", null));
     }
 
     /**
@@ -184,7 +184,7 @@ class ExpenseMoneyTest {
     @Test
     void mon3NegativeAmountExpectedBackIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, "100", "100", "-1", null));
+                () -> testData.createExpense(user, "100", "100", "-1", null));
     }
 
     /**
@@ -202,7 +202,7 @@ class ExpenseMoneyTest {
             "50, none"})
     void mon4StatusExistsOnlyWithAnAmountExpectedBack(String expectedBack, String status) {
         assertRejectedBy("expense_status_only_with_expected_back",
-                () -> data.createExpense(user, "100", "100", expectedBack, status));
+                () -> testData.createExpense(user, "100", "100", expectedBack, status));
     }
 
     /**
@@ -215,7 +215,7 @@ class ExpenseMoneyTest {
      * @throws AssertionError if a calculated amount differs
      */
     private void assertCalculated(UUID expense, BigDecimal myExpense, BigDecimal pendingBack) {
-        Map<String, Object> amounts = userTransaction.execute(user, () -> jdbc.queryForMap(
+        Map<String, Object> amounts = userTransaction.execute(user, () -> jdbcTemplate.queryForMap(
                 "SELECT my_expense_amount, pending_back_amount FROM expense WHERE id = ?", expense));
 
         assertThat((BigDecimal) amounts.get("my_expense_amount")).isEqualByComparingTo(myExpense);
