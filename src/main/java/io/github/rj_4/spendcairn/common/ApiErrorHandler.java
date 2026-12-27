@@ -1,7 +1,5 @@
 package io.github.rj_4.spendcairn.common;
 
-import java.util.HashSet;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -46,7 +44,8 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
     /**
      * Answers a request that failed for a reason nothing else handles: 500
      * {@code INTERNAL_SERVER_ERROR} with a fixed text, so that the caller learns nothing about the
-     * server. The log names the exceptions and where they were thrown.
+     * server. The log names the exceptions and where they were thrown, but not their messages, which
+     * can hold personal data ({@link ApprovedFieldsLayout}).
      *
      * @param failure what went wrong
      * @return the error answer
@@ -55,35 +54,12 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception failure) {
-        LOG.error("A request failed: {}", traceWithoutMessages(failure));
+        LOG.error("A request failed", failure);
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "The server could not handle the request. Try again later.");
         problem.setProperty(CODE, status.name());
         return ResponseEntity.status(status).body(problem);
-    }
-
-    /**
-     * Writes the stack trace of an exception and of its causes, leaving out their messages. A message
-     * can hold personal data, such as the values of a row that the database refused, which must not be
-     * logged (SEC-6).
-     *
-     * @param failure the exception
-     * @return the class of each exception, followed by the places it was thrown through
-     *
-     * Throws no exceptions.
-     */
-    private static String traceWithoutMessages(Throwable failure) {
-        StringBuilder trace = new StringBuilder();
-        Set<Throwable> written = new HashSet<>();
-        // The set ends the loop if causes point back at each other.
-        for (Throwable cause = failure; cause != null && written.add(cause); cause = cause.getCause()) {
-            trace.append(trace.isEmpty() ? "" : "\nCaused by: ").append(cause.getClass().getName());
-            for (StackTraceElement place : cause.getStackTrace()) {
-                trace.append("\n\tat ").append(place);
-            }
-        }
-        return trace.toString();
     }
 
     /**

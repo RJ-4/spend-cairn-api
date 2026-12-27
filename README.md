@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and log out. Every other request needs a session, which ends after 30 days without use. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body and whether the user is blocked. No feature for expenses exists yet.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and log out. Every other request needs a session, which ends after 30 days without use. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body and whether the user is blocked. No feature for expenses exists yet.
 
 ## What it will do
 
@@ -115,6 +115,16 @@ It answers `{"nonce":"…"}`. Without the header, or with a version below the mi
 
 Stop the backend with Ctrl+C.
 
+## Logs
+
+The logs hold approved fields only (SEC-6, design section 10.1). Each API request gives one line:
+
+```
+2026-12-27T10:15:30.123Z INFO [http-nio-8080-exec-1] io.github.rj_4.spendcairn.common.RequestLogFilter - Request method=GET route=/api/v1/me status=200 durationMs=12
+```
+
+A line of a library has no message, only the place in the code that logged it, such as `at com.zaxxer.hikari.pool.HikariPool.checkFailFast(HikariPool.java:580)`. An error names its exceptions, their places and the database's code (`SQLSTATE`), but no message. To read what a library meant, open the named line of its source.
+
 ## Test it
 
 The tests need PostgreSQL 19 to be running. They fail, and are not skipped, when they cannot reach it.
@@ -133,7 +143,7 @@ One class, or one test:
 
 The report is in `build\reports\tests\test\index.html`.
 
-On every push, GitHub builds the jar, runs all tests against its own PostgreSQL and fails if they cover less than 80% of the lines. Each run has the reports as a download. `SpendCairnApplication`, which only starts Spring Boot, is not counted. To run the same check here:
+On every push, GitHub builds the jar, runs all tests against its own PostgreSQL and fails if they cover less than 80% of the lines. Each run has the reports as a download. `SpendCairnApplication`, which only starts Spring Boot, is not counted in that figure. To run the same check here:
 
 ```powershell
 .\gradlew.bat build --continue --no-daemon

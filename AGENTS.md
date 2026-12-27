@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-api`, the backend of Spen
 
 ## Status and layout
 
-It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The features are the Google login, sessions, logout and `GET /api/v1/me`. Spring Security refuses every request without a session, except those named in `auth/SecurityConfig`, which also adds the checks of every API request: app version, rate limit, body size and blocked user (design 5.3). Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
+It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The features are the Google login, sessions, logout and `GET /api/v1/me`. Spring Security refuses every request without a session, except those named in `auth/SecurityConfig`, which also adds the checks of every API request: app version, rate limit, body size and blocked user (design 5.3). Everything that is logged holds approved fields only (design 10.1). Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
 
 | Path | Contents |
 |---|---|
@@ -14,9 +14,10 @@ It starts, runs the Flyway migrations and serves `GET /actuator/health`. The dat
 | `gradle.lockfile` | The exact version of every library. Written by Gradle, not by hand. |
 | `Dockerfile`, `.dockerignore` | The server image. CI builds, starts and scans it. Docker is not needed on the PC. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
-| `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. `ApiException` refuses a request, and `ApiErrorHandler` gives every error its format. |
+| `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. `ApiException` refuses a request, and `ApiErrorHandler` gives every error its format. `ApprovedFieldsLayout` writes every log line, and `RequestLogFilter` logs each API request. |
 | `src/main/java/io/github/rj_4/spendcairn/auth/` | Google login and sessions: the endpoints, the one-time values, the check of Google's ID token, the session tokens, and the security rules and checks of every request (`ApiFilter` and its subclasses) |
 | `src/main/java/io/github/rj_4/spendcairn/user/` | Accounts and their logins, and `/api/v1/me`. Other modules use `AccountService`. |
+| `src/main/resources/logback.xml` | Sends everything that is logged through `ApprovedFieldsLayout` |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
 | `src/main/resources/application-local.yml` | Database connection for this PC, read with the `local` profile. Ignored by Git; never open it (`../AGENTS.md`). `application-local.example.yml` beside it lists its keys. |
@@ -38,6 +39,8 @@ PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all enviro
 | Test the version script of releases, in Git Bash | `bash .github/scripts/test_next_version.sh` |
 | One class or test | `.\gradlew.bat test --no-daemon --tests "*HealthEndpointTest"` |
 
+On Windows, Semgrep cannot read the `Dockerfile` with CRLF line endings, and ends with status 3. CI checks it out with LF.
+
 ## Rules for this code
 
 Sections 3 to 8 of the design explain these.
@@ -55,7 +58,8 @@ Sections 3 to 8 of the design explain these.
 - **Request bodies:** JSON with a `Content-Length` of at most 64 KB. A feature that needs more, or streams, must change `BodyLimitFilter` and the design.
 - **SQL:** parameterized queries only.
 - **Errors:** refuse a request with `ApiException`, giving the code the app reads (design section 4). Its text is sent to the caller, so it holds no personal data.
-- **Unexpected errors:** `ApiErrorHandler` logs their types and stack frames without messages, because a database message can quote a row's values (SEC-6). Do not log such an exception itself.
+- **Logs (SEC-6):** `ApprovedFieldsLayout` leaves out every exception message and every message of a library, so log an exception itself, never its message as text. Of our own messages it writes the fixed text without the values filled into it. A value goes in with `addKeyValue`, under a key of `APPROVED_KEYS`; a new key needs the design. Never join a value into the text of a message, and add no appender or encoder without this layout. Never write to `System.out` or call `printStackTrace`.
+- **A shared log:** on a PC, Spring Boot's first line names the Windows user and folder. Cut it before pasting a log anywhere public.
 - **Dates:** "today" is the date in India, from a clock that tests can replace.
 - **Migrations:** each one must also work with the previous version of the backend, so that a rollback works. Never edit one that has reached `main`.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.
@@ -74,6 +78,7 @@ Sections 3 to 8 of the design explain these.
 - Tests need a running PostgreSQL 19 with the test database and the roles `sc_owner` and `sc_app`. The passwords come from `SPENDCAIRN_TEST_DB_PASSWORD` (`sc_app`) and `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` (`sc_owner`), or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
 - A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it, with an `Authorization` header if given. It adds the app version and a new made-up address to each, so that tests share no rate limit. `LocalHttp.exchange` sends only the headers you give.
+- `auth/SafeLogsTest` plants values in what a caller sends and what is stored, and fails if one is logged. A new endpoint, field or table with personal data adds its values there.
 - `TestData.createSession` gives a user a token without a Google login. To move time, replace the `clock` bean with `auth/MovableClock` through `@TestBean`, as in `SessionTest`.
 - `auth/FakeGoogle` signs ID tokens with its own key pair and serves the public key on this PC. A login test points `spendcairn.auth.google-keys-url` at it with `@DynamicPropertySource`. The test settings give a client ID and allowed addresses of their own, and no test calls Google.
 - `TestData` creates made-up users and expenses as `sc_app`, and `assertRejectedBy` checks which constraint refused a statement. Call `deleteUsers()` after each test, or the rows stay in the database.

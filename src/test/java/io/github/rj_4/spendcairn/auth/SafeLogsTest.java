@@ -1,0 +1,424 @@
+package io.github.rj_4.spendcairn.auth;
+
+import static io.github.rj_4.spendcairn.auth.FakeGoogle.claims;
+import static io.github.rj_4.spendcairn.auth.FakeGoogle.newSubject;
+import static io.github.rj_4.spendcairn.auth.FakeGoogle.sign;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import io.github.rj_4.spendcairn.LocalHttp;
+import io.github.rj_4.spendcairn.SpendCairnApplication;
+import io.github.rj_4.spendcairn.TestData;
+import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.user.AccountService;
+import java.io.IOException;
+import java.net.Socket;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.stubbing.Answer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * No personal data in the logs (SEC-6). Values are planted in everything a caller controls and in
+ * stored data, requests succeed and fail with them, and none may appear in anything that is written
+ * to the console, at the levels that production uses. Each planted value starts with
+ * {@code planted}, and they are compared without regard to case.
+ */
+@ExtendWith(OutputCaptureExtension.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "spendcairn.auth.allowed-emails=plantedallowed@example.com")
+class SafeLogsTest {
+
+    private static final String ALLOWED = "plantedallowed@example.com";
+    private static final String NONCE = "/api/v1/auth/nonce";
+    private static final String GOOGLE = "/api/v1/auth/google";
+    private static final String ME = "/api/v1/me";
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    /** Every value that must not be logged. */
+    private final List<String> planted = new ArrayList<>();
+
+    @MockitoSpyBean
+    private AccountService accounts;
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private UserTransaction userTransaction;
+
+    private TestData data;
+
+    /**
+     * Points the login at the keys of the fake Google.
+     *
+     * @param registry the test's settings
+     *
+     * Throws no exceptions.
+     */
+    @DynamicPropertySource
+    static void googleKeys(DynamicPropertyRegistry registry) {
+        registry.add("spendcairn.auth.google-keys-url", FakeGoogle::keysUrl);
+    }
+
+    /**
+     * Prepares the helper that creates users.
+     *
+     * Throws no exceptions.
+     */
+    @BeforeEach
+    void prepare() {
+        data = new TestData(jdbc, userTransaction);
+    }
+
+    /**
+     * Removes the users that a test created, and the accounts that its logins made.
+     *
+     * @throws org.springframework.dao.DataAccessException if a row cannot be removed
+     */
+    @AfterEach
+    void cleanUp() {
+        data.deleteUsers();
+        jdbc.update("DELETE FROM app_user WHERE id IN (SELECT user_id FROM user_identity WHERE subject LIKE ?)",
+                FakeGoogle.SUBJECT_PREFIX + "%");
+    }
+
+    /**
+     * Checks the path, the query, the headers and the body of requests that succeed and that are
+     * refused, and that each is logged by its method, route and status.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingACallerSendsIsLogged(CapturedOutput output) throws Exception {
+        String token = data.createSession(data.createUser());
+        secret(token);
+        String authorization = "Bearer " + token;
+
+        assertStatus(401, LocalHttp.get(port, "/api/v1/" + plant("Path")));
+        assertStatus(404, LocalHttp.get(port, "/api/v1/" + plant("Path2"), authorization));
+        assertStatus(200, LocalHttp.get(port, ME + "?name=" + plant("Query") + "&" + plant("Name") + "=1",
+                authorization));
+        assertStatus(400, LocalHttp.get(port, ME + ";" + plant("Semicolon"), authorization));
+
+        assertStatus(426, send("GET", ME, "X-App-Version", plant("Version")));
+        assertStatus(200, send("GET", ME, "X-App-Version", "0.1.0-" + plant("Suffix"),
+                "Authorization", authorization, "User-Agent", plant("Agent"), "X-Forwarded-For", plant("Address"),
+                "Cookie", "a=\"" + plant("Cookie"), "X-" + plant("HeaderName"), plant("HeaderValue")));
+        assertStatus(401, LocalHttp.get(port, ME, "Bearer " + plant("Token")));
+        assertStatus(401, LocalHttp.get(port, ME, "Basic " + plant("Basic")));
+        assertStatus(406, send("GET", ME, "X-App-Version", "0.1.0", "Authorization", authorization,
+                "Accept", "text/" + plant("Accept")));
+        assertStatus(415, send("POST", GOOGLE, "X-App-Version", "0.1.0",
+                "Content-Type", "text/" + plant("ContentType")));
+        assertStatus(415, send("POST", GOOGLE, "X-App-Version", "0.1.0",
+                "Content-Type", plant("NotAContentType")));
+
+        assertStatus(400, LocalHttp.post(port, GOOGLE, "{\"idToken\": \"" + plant("BadJson")));
+        assertStatus(400, LocalHttp.post(port, GOOGLE, plant("NotJson")));
+        assertStatus(400, LocalHttp.post(port, GOOGLE, "{\"idToken\": {\"" + plant("WrongType") + "\": 1}}"));
+        assertStatus(400, LocalHttp.post(port, GOOGLE, "[\"" + plant("Array") + "\"]"));
+        assertStatus(400, LocalHttp.post(port, GOOGLE, "{\"" + plant("Field") + "\": \"" + plant("Value") + "\"}"));
+        assertStatus(401, LocalHttp.post(port, GOOGLE, "{\"idToken\": \"" + plant("NotAToken") + "\"}"));
+        assertStatus(413, LocalHttp.post(port, GOOGLE,
+                "{\"idToken\": \"" + plant("Huge").repeat(BodyLimitFilter.MAX_BYTES / 4) + "\"}"));
+        assertStatus(411, LocalHttp.exchange(port, "POST", GOOGLE,
+                BodyPublishers.fromPublisher(BodyPublishers.ofString(plant("Chunked"))),
+                "X-App-Version", "0.1.0", "Content-Type", "application/json"));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/me status=200 durationMs=")
+                .contains("method=GET route=none status=401")
+                .contains("method=POST route=/api/v1/auth/google status=400")
+                .contains("method=POST route=none status=413");
+    }
+
+    /**
+     * Checks logins: what a token says about its user, tokens that are refused, a login that works, and
+     * one that the database refuses. Neither the one-time value nor the session token is logged.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutAGoogleLoginIsLogged(CapturedOutput output) throws Exception {
+        assertStatus(403, logIn(sign(claims(subject("NotOpen"), plant("Stranger") + "@example.com", nonce())
+                .claim("name", plant("StrangerName")))));
+        assertStatus(401, logIn(sign(claims(subject("Nonce"), ALLOWED, plant("UnknownNonce")))));
+        assertStatus(401, logIn(sign(claims(subject("Expired"), plant("Late") + "@example.com", nonce())
+                .expirationTime(Date.from(Instant.now().minusSeconds(3600))))));
+        assertStatus(401, logIn(sign(claims(subject("Audience"), ALLOWED, nonce()).audience(plant("Audience")))));
+        assertStatus(401, logIn(sign(claims(subject("Forged"), plant("Forger") + "@example.com", nonce()),
+                FakeGoogle.newKey(plant("KeyId")), JWSAlgorithm.RS256)));
+        assertStatus(401, logIn(sign(claims(subject("Algorithm"), ALLOWED, nonce()), FakeGoogle.KEY,
+                JWSAlgorithm.RS512)));
+        // PostgreSQL cannot store the character 0, so these two fail in the database.
+        assertStatus(500, logIn(sign(claims(subject("Nul") + "\u0000", ALLOWED, nonce()))));
+        assertStatus(500, logIn(sign(claims(subject("NulName"), ALLOWED, nonce())
+                .claim("name", plant("Name") + "\u0000"))));
+
+        HttpResponse<String> login = logIn(sign(claims(subject("Person"), ALLOWED, nonce())
+                .claim("name", plant("PersonName"))));
+        assertStatus(200, login);
+        String token = json.readTree(login.body()).get("token").asString();
+        secret(token);
+        assertStatus(200, LocalHttp.get(port, ME, "Bearer " + token));
+        assertStatus(204, LocalHttp.post(port, "/api/v1/auth/logout", "", "Bearer " + token));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("A request failed", "(SQLSTATE 22021)")
+                .contains("method=POST route=/api/v1/auth/logout status=204");
+    }
+
+    /**
+     * Checks database errors whose messages quote stored data: a name, the description of an expense
+     * and a value of the statement. The log still names the exceptions, the database's code and the
+     * place in our code.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6ADatabaseErrorLogsNoData(CapturedOutput output) throws Exception {
+        UUID userId = data.createUser();
+        jdbc.update("UPDATE app_user SET display_name = ? WHERE id = ?", plant("StoredName"), userId);
+        String authorization = "Bearer " + data.createSession(userId);
+        String description = plant("Expense");
+        String value = plant("SqlValue");
+
+        // The check of every logged-in request reads the database, and here fails in it.
+        List<Answer<Boolean>> failures = List.of(
+                // "Failing row contains (...)", with the stored name and the new value.
+                call -> jdbc.update("UPDATE app_user SET status = ? WHERE id = ?", value, userId) > 0,
+                // "invalid input syntax for type integer: ...", with the value itself.
+                call -> jdbc.queryForObject("SELECT ?::int", Integer.class, value) > 0,
+                // "Failing row contains (...)", with the expense.
+                call -> userTransaction.execute(userId, () -> jdbc.update("""
+                        INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
+                                             paid_amount, expected_back_amount, category_source)
+                        VALUES (?, ?, current_date, ?, 'UPI', 1, 2, 0, 'DEFAULT')
+                        """, UUID.randomUUID(), userId, description)) > 0);
+
+        for (Answer<Boolean> failure : failures) {
+            doAnswer(failure).when(accounts).isBlocked(userId);
+            assertStatus(500, LocalHttp.get(port, ME, authorization));
+        }
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("org.springframework.dao.DataIntegrityViolationException",
+                        "Caused by: org.postgresql.util.PSQLException (SQLSTATE 23514)", "(SQLSTATE 22P02)",
+                        "\tat " + SafeLogsTest.class.getName())
+                .contains("status=500");
+    }
+
+    /**
+     * Checks requests that Tomcat refuses before the application sees them. Tomcat logs them itself, with
+     * what was sent.
+     *
+     * @param output what is written to the console
+     * @throws IOException if a request cannot be sent
+     */
+    @Test
+    void sec6WhatTomcatRefusesIsNotLogged(CapturedOutput output) throws IOException {
+        refusedByTomcat(plant("Method") + "{ / HTTP/1.1\r\nHost: localhost\r\n");
+        refusedByTomcat("GET /api/<" + plant("Target") + "> HTTP/1.1\r\nHost: localhost\r\n");
+        refusedByTomcat("GET /api HTTP/" + plant("Protocol") + "\r\nHost: localhost\r\n");
+        refusedByTomcat("GET /api HTTP/1.1\r\nHost: " + plant("Host") + "_{}\r\n");
+        refusedByTomcat("GET /api HTTP/1.1\r\nHost: localhost\r\nX-Large: " + plant("Large").repeat(2000) + "\r\n");
+
+        assertNothingPlanted(output);
+        // Tomcat did log, so there was something to leave out.
+        assertThat(output.getAll()).contains("INFO [", "] org.apache.coyote.http11.Http11Processor at ");
+    }
+
+    /**
+     * Checks that a startup that fails, and an error that nothing catches on a thread of its own, name
+     * their exceptions without the messages. The application is started as the server starts it, with a
+     * port that is not a number, which Spring Boot's report of the failure would quote.
+     *
+     * @param output what is written to the console
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    @Test
+    void sec6AStartupOrBackgroundErrorLogsNoMessages(CapturedOutput output) throws InterruptedException {
+        Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        try {
+            String port = plant("Port");
+            String emails = plant("Setting") + "@example.com";
+            assertThatThrownBy(() -> SpendCairnApplication.main(new String[] {
+                    "--server.port=" + port, "--spendcairn.auth.allowed-emails=" + emails}))
+                    .hasStackTraceContaining(port);
+
+            IllegalStateException failure = new IllegalStateException(plant("Background"),
+                    new IllegalArgumentException(plant("Cause")));
+            failure.addSuppressed(new RuntimeException(plant("Suppressed")));
+            Thread background = new Thread(() -> {
+                throw failure;
+            });
+            background.start();
+            background.join();
+
+            assertNothingPlanted(output);
+            assertThat(output.getAll())
+                    .contains("The application could not start", "java.lang.NumberFormatException", "A thread failed",
+                            "java.lang.IllegalStateException", "Suppressed: java.lang.RuntimeException",
+                            "Caused by: java.lang.IllegalArgumentException");
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before);
+        }
+    }
+
+    /**
+     * Makes a value that must not be logged.
+     *
+     * @param what where it is planted
+     * @return the value, of letters and digits only
+     *
+     * Throws no exceptions.
+     */
+    private String plant(String what) {
+        String value = "planted" + what;
+        secret(value);
+        return value;
+    }
+
+    /**
+     * Notes a value that must not be logged.
+     *
+     * @param value the value
+     *
+     * Throws no exceptions.
+     */
+    private void secret(String value) {
+        planted.add(value);
+    }
+
+    /**
+     * Makes a subject of Google that holds a planted value, and that {@link #cleanUp()} finds.
+     *
+     * @param what which login it is for
+     * @return the subject
+     *
+     * Throws no exceptions.
+     */
+    private String subject(String what) {
+        return newSubject() + plant("Subject" + what);
+    }
+
+    /**
+     * Gets a one-time value, which must not be logged either.
+     *
+     * @return the value
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private String nonce() throws IOException, InterruptedException {
+        JsonNode answer = json.readTree(LocalHttp.post(port, NONCE, "").body());
+        String nonce = answer.get("nonce").asString();
+        secret(nonce);
+        return nonce;
+    }
+
+    /**
+     * Sends an ID token to the login. The token, and its middle part with the claims, must not be logged.
+     *
+     * @param idToken the token
+     * @return the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private HttpResponse<String> logIn(String idToken) throws IOException, InterruptedException {
+        secret(idToken);
+        secret(idToken.split("\\.")[1]);
+        return LocalHttp.post(port, GOOGLE,
+                json.writeValueAsString(new AuthController.GoogleLoginRequest(idToken)));
+    }
+
+    /**
+     * Sends a request with exactly these headers and no body.
+     *
+     * @param method  the HTTP method
+     * @param path    the path
+     * @param headers the name and value of each header, one after the other
+     * @return the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private HttpResponse<String> send(String method, String path, String... headers)
+            throws IOException, InterruptedException {
+        return LocalHttp.exchange(port, method, path, BodyPublishers.noBody(), headers);
+    }
+
+    /**
+     * Sends bytes that are not a good request, and checks that the answer is a refusal.
+     *
+     * @param head the request line and headers, without the empty line that ends them
+     * @throws IOException    if the request cannot be sent or no answer arrives in 5 seconds
+     * @throws AssertionError if the answer is not 400
+     */
+    private void refusedByTomcat(String head) throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(5000);
+            socket.getOutputStream().write((head + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            socket.getOutputStream().flush();
+            byte[] start = socket.getInputStream().readNBytes(12);
+            assertThat(new String(start, StandardCharsets.ISO_8859_1)).isIn("HTTP/1.1 400", "HTTP/1.1 505");
+        }
+    }
+
+    /**
+     * Checks the status of an answer, so that a test cannot pass because a request did not get as far
+     * as it should.
+     *
+     * @param status   the expected status
+     * @param response the answer
+     * @throws AssertionError if the status is different
+     */
+    private static void assertStatus(int status, HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+    }
+
+    /**
+     * Checks that no planted value is in anything written to the console.
+     *
+     * @param output what was written
+     * @throws AssertionError if one is, naming those that are
+     */
+    private void assertNothingPlanted(CapturedOutput output) {
+        String logged = output.getAll().toLowerCase(Locale.ROOT);
+        assertThat(planted.stream().filter(value -> logged.contains(value.toLowerCase(Locale.ROOT))).toList())
+                .as("planted values that were logged")
+                .isEmpty();
+    }
+}

@@ -61,8 +61,8 @@ tasks.withType<Test>().configureEach {
 
 /**
  * Lists the compiled classes that count towards line coverage. Left out of the figure and its check:
- * - SpendCairnApplication only starts Spring Boot. Tests start the application without going
- *   through main(), and there is no rule in it to test.
+ * - SpendCairnApplication only starts Spring Boot and sends errors that nothing catches to the log.
+ *   SafeLogsTest checks the latter through main().
  *
  * Throws no exceptions.
  *
