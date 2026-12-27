@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -24,14 +25,14 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Configuration
 class SecurityConfig {
 
-    /** All that can be called without a session: logging in, and the health check. */
+    /** What can be called without a session, besides reading the notice: logging in, and the health check. */
     private static final String[] OPEN_PATHS = {"/api/v1/auth/nonce", "/api/v1/auth/google", "/actuator/health"};
 
     /**
      * Builds the checks that every request passes. Those under {@code /api} are, in this order: the
-     * app's version, the rate limit, the size of the body, the session, and that the user is not
-     * blocked. The session is read before the rate limit, which counts by user, but a request without
-     * one is refused only after it.
+     * app's version, the rate limit, the size of the body, the session, that the user is not blocked,
+     * and that the user has accepted the privacy notice. The session is read before the rate limit,
+     * which counts by user, but a request without one is refused only after it.
      *
      * <p>CSRF protection is off. It stops another web site from using a login that the browser sends
      * by itself, such as a cookie. This API has no cookies: a request is logged in only by the header
@@ -40,7 +41,7 @@ class SecurityConfig {
      * @param http              Spring Security's settings
      * @param sessions          knows the sessions
      * @param limiter           counts the requests
-     * @param accounts          knows who is blocked
+     * @param accounts          knows who is blocked and who accepted the notice
      * @param minimumAppVersion the oldest app version that may use the server, as x.y.z
      * @param errors            gives an error the API's format
      * @return the checks
@@ -64,6 +65,8 @@ class SecurityConfig {
                         // Without this, every such error would turn into 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(OPEN_PATHS).permitAll()
+                        // The login screen shows the notice, before there is a session.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/notice").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(failures -> failures.authenticationEntryPoint((request, response, failure) ->
                         errors.resolveException(request, response, null, new ApiException(HttpStatus.UNAUTHORIZED,
@@ -75,6 +78,7 @@ class SecurityConfig {
                 .addFilterBefore(new RateLimitFilter(limiter, errors), AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new BodyLimitFilter(errors), AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new BlockedUserFilter(accounts, errors), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new NoticeFilter(accounts, errors), AnonymousAuthenticationFilter.class)
                 .build();
     }
 

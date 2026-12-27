@@ -57,6 +57,7 @@ class SafeLogsTest {
     private static final String NONCE = "/api/v1/auth/nonce";
     private static final String GOOGLE = "/api/v1/auth/google";
     private static final String ME = "/api/v1/me";
+    private static final String ACCEPT = "/api/v1/me/notice-acceptance";
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -124,6 +125,15 @@ class SafeLogsTest {
         secret(token);
         String authorization = "Bearer " + token;
 
+        // The acceptance of the notice, refused and accepted. After it, an unknown path is found unknown.
+        int version = LocalHttp.noticeVersion(port);
+        assertStatus(400, LocalHttp.post(port, ACCEPT,
+                "{\"version\": \"" + plant("NoticeVersion") + "\", \"adult\": true}", authorization));
+        assertStatus(400, LocalHttp.post(port, ACCEPT,
+                "{\"version\": " + version + ", \"adult\": \"" + plant("Adult") + "\"}", authorization));
+        assertStatus(204, LocalHttp.post(port, ACCEPT, "{\"version\": " + version + ", \"adult\": true, \""
+                + plant("AcceptanceField") + "\": \"" + plant("AcceptanceValue") + "\"}", authorization));
+
         assertStatus(401, LocalHttp.get(port, "/api/v1/" + plant("Path")));
         assertStatus(404, LocalHttp.get(port, "/api/v1/" + plant("Path2"), authorization));
         assertStatus(200, LocalHttp.get(port, ME + "?name=" + plant("Query") + "&" + plant("Name") + "=1",
@@ -158,6 +168,7 @@ class SafeLogsTest {
         assertNothingPlanted(output);
         assertThat(output.getAll())
                 .contains("method=GET route=/api/v1/me status=200 durationMs=")
+                .contains("method=POST route=/api/v1/me/notice-acceptance status=204")
                 .contains("method=GET route=none status=401")
                 .contains("method=POST route=/api/v1/auth/google status=400")
                 .contains("method=POST route=none status=413");

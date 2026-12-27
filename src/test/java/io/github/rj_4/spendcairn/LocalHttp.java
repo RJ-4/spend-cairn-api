@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Sends real HTTP requests to an application that a test has started on this PC. Unless a method says
@@ -129,6 +130,20 @@ public final class LocalHttp {
             HttpRequest.BodyPublisher body, String... headers) throws IOException, InterruptedException {
         HttpRequest.Builder request = bare(port, path).method(method, body);
         return send(headers.length == 0 ? request : request.headers(headers));
+    }
+
+    /**
+     * Asks the application for the version of the privacy notice that a user accepts now. A test takes
+     * it from here and never writes the number, so that a new notice does not break it.
+     *
+     * @param port the port the application listens on
+     * @return the current version
+     * @throws IOException          if the request cannot be sent, or no answer arrives within 5
+     *                              seconds
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    public static int noticeVersion(int port) throws IOException, InterruptedException {
+        return new ObjectMapper().readTree(get(port, "/api/v1/notice").body()).get("version").asInt();
     }
 
     /**

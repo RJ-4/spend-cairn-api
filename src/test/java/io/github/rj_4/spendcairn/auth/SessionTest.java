@@ -110,7 +110,9 @@ class SessionTest {
         assertThat(Base64.getUrlDecoder().decode(token)).hasSize(32);
         HttpResponse<String> response = me(token);
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEqualTo("{\"displayName\":\"First Person\"}");
+        assertThat(response.body()).isEqualTo(
+                "{\"displayName\":\"First Person\",\"noticeVersion\":" + LocalHttp.noticeVersion(port)
+                        + ",\"acceptedNoticeVersion\":null}");
     }
 
     /**
