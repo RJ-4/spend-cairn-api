@@ -6,6 +6,7 @@ import static io.github.rj_4.spendcairn.auth.FakeGoogle.sign;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.rj_4.spendcairn.LocalHttp;
+import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -28,9 +29,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -358,6 +361,22 @@ class SessionTest {
     }
 
     /**
+     * Checks that a request with a good token that fails outside the endpoints is a server error. It
+     * must not be a 401, which would make the app forget its token.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth6AFailureAfterTheSessionCheckDoesNotEndTheSession() throws Exception {
+        String token = logIn(newSubject(), "Test Person");
+
+        HttpResponse<String> response = LocalHttp.get(port, "/api/v1/me?failAfterTheCheck", "Bearer " + token);
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(me(token).statusCode()).isEqualTo(200);
+    }
+
+    /**
      * Checks that no token reaches the log, through a login, a use, a logout and a use after it.
      *
      * @param output everything the application printed during the test
@@ -479,6 +498,29 @@ class SessionTest {
             return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** Adds a filter after the session check that fails when a test asks for it. */
+    @TestConfiguration
+    static class FailureAfterTheSessionCheck {
+
+        /**
+         * Gives a filter that fails a request with the parameter {@code failAfterTheCheck}. Spring
+         * Boot runs a filter bean after Spring Security.
+         *
+         * @return the filter
+         *
+         * Throws no exceptions.
+         */
+        @Bean
+        Filter failOnRequest() {
+            return (request, response, chain) -> {
+                if (request.getParameter("failAfterTheCheck") != null) {
+                    throw new IllegalStateException("A failure that the test asked for");
+                }
+                chain.doFilter(request, response);
+            };
         }
     }
 }
