@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,31 @@ class DatabaseDownTest {
             LocalHttp.get(port, "/");
 
             HttpResponse<String> response = LocalHttp.get(port, "/api/v1/me", "Bearer made-up-token");
+
+            assertThat(response.statusCode()).isEqualTo(500);
+            assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+            assertThat(response.body()).contains("\"code\":\"INTERNAL_SERVER_ERROR\"");
+        }
+    }
+
+    /**
+     * Checks that a server error keeps the API's format although the {@code Accept} header asks for it
+     * in a character set that JSON is not written in.
+     *
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     * @throws AssertionError       if the answer is different
+     */
+    @Test
+    void aServerErrorIgnoresACharacterSetThatItCannotBeWrittenIn() throws IOException, InterruptedException {
+        try (ConfigurableApplicationContext application = startWithoutDatabase(RUNNING)) {
+            int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+            // As in the health test, so that the slow first request is not the one that is timed.
+            LocalHttp.get(port, "/");
+
+            HttpResponse<String> response = LocalHttp.exchange(port, "GET", "/api/v1/me",
+                    HttpRequest.BodyPublishers.noBody(), "X-App-Version", "0.1.0", "Authorization",
+                    "Bearer made-up-token", "Accept", "application/problem+json;charset=ISO-8859-1");
 
             assertThat(response.statusCode()).isEqualTo(500);
             assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
