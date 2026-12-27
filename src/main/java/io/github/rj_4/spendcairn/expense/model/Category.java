@@ -1,0 +1,32 @@
+package io.github.rj_4.spendcairn.expense.model;
+
+/**
+ * The fixed categories of expenses (CAT-1). The names are the codes of the API and of the database.
+ */
+public enum Category {
+
+    /** Groceries. */
+    GROCERIES,
+    /** Dining. */
+    DINING,
+    /** Bills and recharges. */
+    BILLS_RECHARGES,
+    /** Fuel and transport. */
+    FUEL_TRANSPORT,
+    /** Shopping. */
+    SHOPPING,
+    /** Entertainment. */
+    ENTERTAINMENT,
+    /** Health. */
+    HEALTH,
+    /** Insurance. */
+    INSURANCE,
+    /** Travel. */
+    TRAVEL,
+    /** Rent and home. */
+    RENT_HOME,
+    /** Tax payments. */
+    TAX_PAYMENTS,
+    /** Everything else, and an expense without a category. */
+    OTHER
+}

@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted. No feature for expenses exists yet.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add an expense; listing, viewing, editing, deleting and totals do not exist yet. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -120,6 +120,16 @@ curl.exe -H "X-App-Version: 0.1.0" http://localhost:8080/api/v1/notice
 ```
 
 It answers `{"version":1,"title":"Privacy notice","paragraphs":[…]}`.
+
+`POST /api/v1/expenses` adds an expense (design section 4). It needs the token of a session, from a Google login, and the accepted privacy notice. In PowerShell, with the token in `$token`:
+
+```powershell
+$headers = @{ Authorization = "Bearer $token"; "X-App-Version" = "0.1.0" }
+$body = @{ id = [guid]::NewGuid().ToString(); date = "2026-01-15"; description = "Test expense"; paymentMode = "UPI"; billAmount = "500" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/expenses -Headers $headers -ContentType "application/json" -Body $body
+```
+
+It answers 201 with the stored expense. The same request again answers 200 with the same expense.
 
 Stop the backend with Ctrl+C.
 

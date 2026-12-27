@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +63,7 @@ class SafeLogsTest {
     private static final String GOOGLE = "/api/v1/auth/google";
     private static final String ME = "/api/v1/me";
     private static final String ACCEPT = "/api/v1/me/notice-acceptance";
+    private static final String EXPENSES = "/api/v1/expenses";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -220,6 +222,55 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the values of expenses: added, sent again, refused because the ID is taken, also by another
+     * user, refused field by field, and in a body that cannot be read.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutAnExpenseIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        String other = acceptedUser();
+        String id = UUID.randomUUID().toString();
+        secret(id);
+        // Amounts and a date that nothing else would write. The last amount is the own expense.
+        secret("1987-06-05");
+        for (String amount : List.of("7654321.09", "6543210.98", "5432109.87", "1111101.11")) {
+            secret(amount);
+        }
+        String expense = objectMapper.writeValueAsString(Map.of("id", id, "date", "1987-06-05",
+                "description", plant("Description"), "notes", plant("Notes"), "paymentMode", "UPI",
+                "billAmount", "7654321.09", "paidAmount", "6543210.98", "expectedBackAmount", "5432109.87",
+                "category", "HEALTH"));
+
+        assertStatus(201, LocalHttp.post(port, EXPENSES, expense, authorization));
+        assertStatus(200, LocalHttp.post(port, EXPENSES, expense, authorization));
+        assertStatus(409, LocalHttp.post(port, EXPENSES, expense, other));
+        assertStatus(409, LocalHttp.post(port, EXPENSES,
+                expense.replace("plantedNotes", plant("OtherNotes")), authorization));
+
+        Map<String, String> refused = new LinkedHashMap<>();
+        for (String field : List.of("id", "date", "description", "notes", "paymentMode", "billAmount", "paidAmount",
+                "expectedBackAmount", "repaymentStatus", "category")) {
+            // A description and notes are refused only for what they hold.
+            refused.put(field, plant("Refused" + field)
+                    + (field.equals("description") || field.equals("notes") ? "\u0000" : ""));
+        }
+        assertStatus(400, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(refused), authorization));
+        assertStatus(400, LocalHttp.post(port, EXPENSES, "{\"notes\": \"" + plant("BadExpense"), authorization));
+        assertStatus(400, LocalHttp.post(port, EXPENSES,
+                "{\"billAmount\": " + plant("NotANumber") + "}", authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=POST route=/api/v1/expenses status=201")
+                .contains("method=POST route=/api/v1/expenses status=200")
+                .contains("method=POST route=/api/v1/expenses status=409")
+                .contains("method=POST route=/api/v1/expenses status=400");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.
@@ -329,6 +380,21 @@ class SafeLogsTest {
             SLF4JBridgeHandler.removeHandlersForRootLogger();
             SLF4JBridgeHandler.install();
         }
+    }
+
+    /**
+     * Creates a user with a session who has accepted the privacy notice. The token must not be logged.
+     *
+     * @return the {@code Authorization} header of the session
+     * @throws IOException          if a request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private String acceptedUser() throws IOException, InterruptedException {
+        String token = testData.createSession(testData.createUser());
+        secret(token);
+        assertStatus(204, LocalHttp.post(port, ACCEPT,
+                "{\"version\": " + LocalHttp.noticeVersion(port) + ", \"adult\": true}", "Bearer " + token));
+        return "Bearer " + token;
     }
 
     /**

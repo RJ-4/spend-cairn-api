@@ -11,7 +11,7 @@ public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
     private final String code;
-    private final transient Map<String, String> fields;
+    private final transient Map<String, Object> fields;
 
     /**
      * Creates the refusal.
@@ -32,10 +32,10 @@ public class ApiException extends RuntimeException {
      * @param status the HTTP status of the answer
      * @param code   the stable code the app reads
      * @param detail one sentence for a person
-     * @param fields the further fields, by name
+     * @param fields the further fields, by name. A value is written as JSON: text, or a map of texts.
      * @throws NullPointerException if {@code fields} is null or holds a null
      */
-    public ApiException(HttpStatus status, String code, String detail, Map<String, String> fields) {
+    public ApiException(HttpStatus status, String code, String detail, Map<String, ?> fields) {
         super(detail);
         this.status = status;
         this.code = code;
@@ -71,7 +71,7 @@ public class ApiException extends RuntimeException {
      *
      * Throws no exceptions.
      */
-    public Map<String, String> fields() {
+    public Map<String, Object> fields() {
         return fields;
     }
 }
