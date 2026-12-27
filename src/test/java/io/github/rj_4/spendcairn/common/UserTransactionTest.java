@@ -88,7 +88,7 @@ class UserTransactionTest {
         IllegalArgumentException failure = new IllegalArgumentException("made-up failure");
 
         assertThatThrownBy(() -> userTransaction.execute(user, () -> {
-            data.insertExpense(UUID.randomUUID(), user, 100, 100, 0, null);
+            data.insertExpense(UUID.randomUUID(), user, "100", "100", "0", null);
             throw failure;
         })).isSameAs(failure);
 

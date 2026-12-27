@@ -41,6 +41,7 @@ PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all enviro
 Sections 3 to 8 of the design explain these.
 
 - **Layers:** controller, service, repository, inside each module from section 2.3 of the design. A controller has no rules and never calls a repository. A module uses another one through its public service, never through its repository.
+- **Amount columns:** `numeric` without a scale, so that a third decimal is refused and not rounded. A new amount column needs the same two-decimal check. The stored scale varies (`500` or `500.00`), so compare by value.
 - **One formula:** "my expense" and "pending back" are generated columns in PostgreSQL. Do not calculate them anywhere else.
 - **One place for totals:** only `ReportingService` adds up expenses.
 - **Two layers of data separation:** every expense query includes the user ID from the session, and row-level security is on. Keep both.

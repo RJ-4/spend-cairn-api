@@ -4,6 +4,7 @@ import static io.github.rj_4.spendcairn.TestData.assertRejectedBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -18,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * The money rules that the database enforces and calculates (specification sections 3.1 and 3.2).
- * All amounts are in paise.
+ * All amounts are in rupees.
  */
 @SpringBootTest
 class ExpenseMoneyTest {
@@ -68,24 +69,50 @@ class ExpenseMoneyTest {
      */
     @ParameterizedTest(name = "case {0}")
     @CsvSource(nullValues = "none", textBlock = """
-            1,  50000,  50000,      0, none,              50000,      0
-            2, 300000, 300000, 200000, PENDING,          100000, 200000
-            3, 300000, 300000, 200000, RECEIVED,         100000,      0
-            4, 300000, 300000, 200000, NOT_COMING_BACK,  300000,      0
-            5, 200000, 180000,      0, none,             180000,      0
-            6, 100000,  90000,      0, none,              90000,      0
-            7,  60000,      0,      0, none,                  0,      0
+            1,  500,  500,    0, none,             500,    0
+            2, 3000, 3000, 2000, PENDING,         1000, 2000
+            3, 3000, 3000, 2000, RECEIVED,        1000,    0
+            4, 3000, 3000, 2000, NOT_COMING_BACK, 3000,    0
+            5, 2000, 1800,    0, none,            1800,    0
+            6, 1000,  900,    0, none,             900,    0
+            7,  600,    0,    0, none,               0,    0
             """)
-    void mon5MyExpenseAndPendingBackFollowTheAcceptanceTable(int scenario, long bill, long paid,
-            long expectedBack, String status, long myExpense, long pendingBack) {
+    void mon5MyExpenseAndPendingBackFollowTheAcceptanceTable(int scenario, String bill, String paid,
+            String expectedBack, String status, BigDecimal myExpense, BigDecimal pendingBack) {
         UUID expense = data.createExpense(user, bill, paid, expectedBack, status);
 
-        Map<String, Object> amounts = userTransaction.execute(user, () -> jdbc.queryForMap(
-                "SELECT my_expense_paise, pending_back_paise FROM expense WHERE id = ?", expense));
+        assertCalculated(expense, myExpense, pendingBack);
+    }
 
-        assertThat(amounts)
-                .containsEntry("my_expense_paise", myExpense)
-                .containsEntry("pending_back_paise", pendingBack);
+    /**
+     * Checks that amounts with paise are kept and calculated exactly.
+     *
+     * @throws AssertionError if a calculated amount differs
+     */
+    @Test
+    void mon8AmountsWithPaiseAreCalculatedExactly() {
+        UUID expense = data.createExpense(user, "1234.56", "1234.56", "0.01", "PENDING");
+
+        assertCalculated(expense, new BigDecimal("1234.55"), new BigDecimal("0.01"));
+    }
+
+    /**
+     * Checks that a third decimal is refused, and not rounded away.
+     *
+     * @param bill         the bill amount
+     * @param paid         the amount paid
+     * @param expectedBack the amount expected back
+     * @param status       the repayment status, or null for none
+     * @throws AssertionError if the row is accepted
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "10.005, 10, 0, none",
+            "10, 9.999, 0, none",
+            "10, 10, 0.001, PENDING"})
+    void mon8MoreThanTwoDecimalsAreRejected(String bill, String paid, String expectedBack, String status) {
+        assertRejectedBy("expense_amounts_two_decimals",
+                () -> data.createExpense(user, bill, paid, expectedBack, status));
     }
 
     /**
@@ -96,7 +123,7 @@ class ExpenseMoneyTest {
     @Test
     void mon2PaidMoreThanTheBillIsRejected() {
         assertRejectedBy("expense_paid_within_bill",
-                () -> data.createExpense(user, 50_000, 60_000, 0, null));
+                () -> data.createExpense(user, "500", "600", "0", null));
     }
 
     /**
@@ -107,19 +134,20 @@ class ExpenseMoneyTest {
     @Test
     void mon3ExpectedBackMoreThanPaidIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, 200_000, 180_000, 200_000, "PENDING"));
+                () -> data.createExpense(user, "2000", "1800", "2000", "PENDING"));
     }
 
     /**
-     * Checks that the smallest and the largest bill, 1 paisa and 10 crore rupees, are accepted.
+     * Checks that the smallest and the largest bill, 1 paisa and 10 crore rupees, are accepted, and
+     * that zeros after the second decimal do not count.
      *
      * @param bill the bill amount, also paid in full
      * @throws DataAccessException if the row is refused
      */
     @ParameterizedTest
-    @CsvSource({"1", "10000000000"})
-    void mon8SmallestAndLargestBillAreAccepted(long bill) {
-        data.createExpense(user, bill, bill, 0, null);
+    @CsvSource({"0.01", "100000000", "500.000"})
+    void mon8SmallestAndLargestBillAreAccepted(String bill) {
+        data.createExpense(user, bill, bill, "0", null);
     }
 
     /**
@@ -130,9 +158,9 @@ class ExpenseMoneyTest {
      * @throws AssertionError if the row is accepted
      */
     @ParameterizedTest
-    @CsvSource({"0, 0", "10000000001, 10000000001", "-1, 0"})
-    void mon1AndMon8BillOutsideTheRangeIsRejected(long bill, long paid) {
-        assertRejectedBy("expense_bill_range", () -> data.createExpense(user, bill, paid, 0, null));
+    @CsvSource({"0, 0", "100000000.01, 100000000.01", "-1, 0"})
+    void mon1AndMon8BillOutsideTheRangeIsRejected(String bill, String paid) {
+        assertRejectedBy("expense_bill_range", () -> data.createExpense(user, bill, paid, "0", null));
     }
 
     /**
@@ -145,7 +173,7 @@ class ExpenseMoneyTest {
     @Test
     void mon2NegativeAmountPaidIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, 100, -1, 0, null));
+                () -> data.createExpense(user, "100", "-1", "0", null));
     }
 
     /**
@@ -156,7 +184,7 @@ class ExpenseMoneyTest {
     @Test
     void mon3NegativeAmountExpectedBackIsRejected() {
         assertRejectedBy("expense_expected_back_within_paid",
-                () -> data.createExpense(user, 100, 100, -1, null));
+                () -> data.createExpense(user, "100", "100", "-1", null));
     }
 
     /**
@@ -172,8 +200,25 @@ class ExpenseMoneyTest {
             "0, RECEIVED",
             "0, NOT_COMING_BACK",
             "50, none"})
-    void mon4StatusExistsOnlyWithAnAmountExpectedBack(long expectedBack, String status) {
+    void mon4StatusExistsOnlyWithAnAmountExpectedBack(String expectedBack, String status) {
         assertRejectedBy("expense_status_only_with_expected_back",
-                () -> data.createExpense(user, 100, 100, expectedBack, status));
+                () -> data.createExpense(user, "100", "100", expectedBack, status));
+    }
+
+    /**
+     * Checks the two amounts that the database calculates for an expense. They are compared by value,
+     * so that 500 and 500.00 are the same.
+     *
+     * @param expense     the ID of the expense
+     * @param myExpense   the expected "my expense"
+     * @param pendingBack the expected "pending back"
+     * @throws AssertionError if a calculated amount differs
+     */
+    private void assertCalculated(UUID expense, BigDecimal myExpense, BigDecimal pendingBack) {
+        Map<String, Object> amounts = userTransaction.execute(user, () -> jdbc.queryForMap(
+                "SELECT my_expense_amount, pending_back_amount FROM expense WHERE id = ?", expense));
+
+        assertThat((BigDecimal) amounts.get("my_expense_amount")).isEqualByComparingTo(myExpense);
+        assertThat((BigDecimal) amounts.get("pending_back_amount")).isEqualByComparingTo(pendingBack);
     }
 }

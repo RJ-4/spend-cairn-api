@@ -37,30 +37,33 @@ CREATE TABLE login_session (
   last_used_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Amounts are exact decimals in the currency's main unit, so 500.50 is 500 rupees and 50 paise.
+-- The type is numeric without a fixed scale. With a scale, as in numeric(12,2), PostgreSQL would
+-- round a third decimal before any check could refuse it.
 CREATE TABLE expense (
-  id                  uuid PRIMARY KEY,   -- created by the app (EXP-10)
-  user_id             uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
-  expense_date        date NOT NULL,
-  description         varchar(200) NOT NULL,
-  notes               varchar(1000),
-  payment_mode        text NOT NULL,
-  bill_paise          bigint NOT NULL,
-  paid_paise          bigint NOT NULL,
-  expected_back_paise bigint NOT NULL DEFAULT 0,
-  repayment_status    text,
-  category            text NOT NULL DEFAULT 'OTHER',
-  category_source     text NOT NULL,
-  ai_category         text,               -- what the AI chose, kept for CAT-9
-  version             int NOT NULL DEFAULT 0,
-  created_at          timestamptz NOT NULL DEFAULT now(),
-  updated_at          timestamptz NOT NULL DEFAULT now(),
+  id                   uuid PRIMARY KEY,   -- created by the app (EXP-10)
+  user_id              uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  expense_date         date NOT NULL,
+  description          varchar(200) NOT NULL,
+  notes                varchar(1000),
+  payment_mode         text NOT NULL,
+  bill_amount          numeric NOT NULL,
+  paid_amount          numeric NOT NULL,
+  expected_back_amount numeric NOT NULL DEFAULT 0,
+  repayment_status     text,
+  category             text NOT NULL DEFAULT 'OTHER',
+  category_source      text NOT NULL,
+  ai_category          text,               -- what the AI chose, kept for CAT-9
+  version              int NOT NULL DEFAULT 0,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
 
   -- MON-5 and MON-6. These formulas exist only here.
-  my_expense_paise bigint NOT NULL GENERATED ALWAYS AS (
-    CASE WHEN repayment_status = 'NOT_COMING_BACK' THEN paid_paise
-         ELSE paid_paise - expected_back_paise END) STORED,
-  pending_back_paise bigint NOT NULL GENERATED ALWAYS AS (
-    CASE WHEN repayment_status = 'PENDING' THEN expected_back_paise
+  my_expense_amount numeric NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'NOT_COMING_BACK' THEN paid_amount
+         ELSE paid_amount - expected_back_amount END) STORED,
+  pending_back_amount numeric NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'PENDING' THEN expected_back_amount
          ELSE 0 END) STORED,
 
   CONSTRAINT expense_payment_mode_code CHECK (payment_mode IN (
@@ -76,11 +79,14 @@ CREATE TABLE expense (
     'GROCERIES', 'DINING', 'BILLS_RECHARGES', 'FUEL_TRANSPORT', 'SHOPPING', 'ENTERTAINMENT',
     'HEALTH', 'INSURANCE', 'TRAVEL', 'RENT_HOME', 'TAX_PAYMENTS', 'OTHER')),
   -- MON-1 to MON-4 and MON-8. The largest amount is 10,00,00,000 rupees.
-  CONSTRAINT expense_bill_range CHECK (bill_paise > 0 AND bill_paise <= 10000000000),
-  CONSTRAINT expense_paid_within_bill CHECK (paid_paise BETWEEN 0 AND bill_paise),
-  CONSTRAINT expense_expected_back_within_paid CHECK (expected_back_paise BETWEEN 0 AND paid_paise),
+  CONSTRAINT expense_amounts_two_decimals CHECK (
+    bill_amount = round(bill_amount, 2) AND paid_amount = round(paid_amount, 2)
+    AND expected_back_amount = round(expected_back_amount, 2)),
+  CONSTRAINT expense_bill_range CHECK (bill_amount > 0 AND bill_amount <= 100000000),
+  CONSTRAINT expense_paid_within_bill CHECK (paid_amount BETWEEN 0 AND bill_amount),
+  CONSTRAINT expense_expected_back_within_paid CHECK (expected_back_amount BETWEEN 0 AND paid_amount),
   CONSTRAINT expense_status_only_with_expected_back CHECK (
-    (expected_back_paise > 0) = (repayment_status IS NOT NULL))
+    (expected_back_amount > 0) = (repayment_status IS NOT NULL))
 );
 
 CREATE INDEX ON expense (user_id, expense_date DESC, id DESC);

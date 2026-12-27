@@ -43,7 +43,7 @@ class DatabaseCodesTest {
     void createExpense() {
         data = new TestData(jdbc, userTransaction);
         user = data.createUser();
-        expense = data.createExpense(user, 100, 100, 50, "PENDING");
+        expense = data.createExpense(user, "100", "100", "50", "PENDING");
     }
 
     /**

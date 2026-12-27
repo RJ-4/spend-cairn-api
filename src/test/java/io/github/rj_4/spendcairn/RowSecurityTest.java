@@ -144,7 +144,7 @@ class RowSecurityTest {
     @Test
     void sec1UserCannotAddARowForAnotherUser() {
         assertRefusedByRowSecurity(() -> userTransaction.execute(firstUser, () ->
-                data.insertExpense(UUID.randomUUID(), secondUser, 100, 100, 0, null)));
+                data.insertExpense(UUID.randomUUID(), secondUser, "100", "100", "0", null)));
 
         assertThat(countAsOwner()).isEqualTo(2);
     }
@@ -157,7 +157,7 @@ class RowSecurityTest {
     @Test
     void sec1RowCannotBeAddedWhenNoUserIsSet() {
         assertRefusedByRowSecurity(() ->
-                data.insertExpense(UUID.randomUUID(), firstUser, 100, 100, 0, null));
+                data.insertExpense(UUID.randomUUID(), firstUser, "100", "100", "0", null));
 
         assertThat(countAsOwner()).isEqualTo(2);
     }

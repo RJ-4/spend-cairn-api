@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,30 +51,30 @@ public final class TestData {
     /**
      * Adds an ordinary expense of 500 rupees, paid in full, for a user.
      *
-     * @param userId the user who owns the expense
+     * @param userId             the user who owns the expense
      * @return the ID of the new expense
      * @throws org.springframework.dao.DataAccessException if the row cannot be added
      */
     public UUID createExpense(UUID userId) {
-        return createExpense(userId, 50_000, 50_000, 0, null);
+        return createExpense(userId, "500", "500", "0", null);
     }
 
     /**
      * Adds an expense with the given amounts for a user, in a transaction of that user.
      *
-     * @param userId            the user who owns the expense
-     * @param billPaise         the bill amount
-     * @param paidPaise         the amount paid
-     * @param expectedBackPaise the amount expected back
-     * @param repaymentStatus   the repayment status code, or null for none
+     * @param userId             the user who owns the expense
+     * @param billAmount         the bill amount, as a decimal such as "500.50"
+     * @param paidAmount         the amount paid
+     * @param expectedBackAmount the amount expected back
+     * @param repaymentStatus    the repayment status code, or null for none
      * @return the ID of the new expense
      * @throws org.springframework.dao.DataAccessException if the database refuses the row
      */
     public UUID createExpense(
-            UUID userId, long billPaise, long paidPaise, long expectedBackPaise, String repaymentStatus) {
+            UUID userId, String billAmount, String paidAmount, String expectedBackAmount, String repaymentStatus) {
         UUID expenseId = UUID.randomUUID();
         userTransaction.execute(userId, () ->
-                insertExpense(expenseId, userId, billPaise, paidPaise, expectedBackPaise, repaymentStatus));
+                insertExpense(expenseId, userId, billAmount, paidAmount, expectedBackAmount, repaymentStatus));
         return expenseId;
     }
 
@@ -81,24 +82,24 @@ public final class TestData {
      * Inserts an expense in whatever transaction is running, without setting a user. The category is
      * left out, so that the database gives its default.
      *
-     * @param expenseId         the ID of the expense
-     * @param userId            the user written into the row
-     * @param billPaise         the bill amount
-     * @param paidPaise         the amount paid
-     * @param expectedBackPaise the amount expected back
-     * @param repaymentStatus   the repayment status code, or null for none
+     * @param expenseId          the ID of the expense
+     * @param userId             the user written into the row
+     * @param billAmount         the bill amount, as a decimal such as "500.50"
+     * @param paidAmount         the amount paid
+     * @param expectedBackAmount the amount expected back
+     * @param repaymentStatus    the repayment status code, or null for none
      * @return the number of rows added
      * @throws org.springframework.dao.DataAccessException if the database refuses the row
      */
-    public int insertExpense(UUID expenseId, UUID userId, long billPaise, long paidPaise,
-            long expectedBackPaise, String repaymentStatus) {
+    public int insertExpense(UUID expenseId, UUID userId, String billAmount, String paidAmount,
+            String expectedBackAmount, String repaymentStatus) {
         return jdbc.update("""
-                INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_paise,
-                                     paid_paise, expected_back_paise, repayment_status, category_source)
+                INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
+                                     paid_amount, expected_back_amount, repayment_status, category_source)
                 VALUES (?, ?, ?, 'Test expense', 'UPI', ?, ?, ?, ?, 'DEFAULT')
                 """,
-                expenseId, userId, LocalDate.of(2026, 1, 15), billPaise, paidPaise, expectedBackPaise,
-                repaymentStatus);
+                expenseId, userId, LocalDate.of(2026, 1, 15), new BigDecimal(billAmount), new BigDecimal(paidAmount),
+                new BigDecimal(expectedBackAmount), repaymentStatus);
     }
 
     /**
