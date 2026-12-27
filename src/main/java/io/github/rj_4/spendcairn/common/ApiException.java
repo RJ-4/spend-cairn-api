@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.common;
 
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -10,6 +11,7 @@ public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
     private final String code;
+    private final transient Map<String, String> fields;
 
     /**
      * Creates the refusal.
@@ -21,9 +23,23 @@ public class ApiException extends RuntimeException {
      * Throws no exceptions.
      */
     public ApiException(HttpStatus status, String code, String detail) {
+        this(status, code, detail, Map.of());
+    }
+
+    /**
+     * Creates a refusal whose answer has more fields than every error answer has.
+     *
+     * @param status the HTTP status of the answer
+     * @param code   the stable code the app reads
+     * @param detail one sentence for a person
+     * @param fields the further fields, by name
+     * @throws NullPointerException if {@code fields} is null or holds a null
+     */
+    public ApiException(HttpStatus status, String code, String detail, Map<String, String> fields) {
         super(detail);
         this.status = status;
         this.code = code;
+        this.fields = Map.copyOf(fields);
     }
 
     /**
@@ -46,5 +62,16 @@ public class ApiException extends RuntimeException {
      */
     public String code() {
         return code;
+    }
+
+    /**
+     * Gives the further fields of the answer.
+     *
+     * @return the fields by name, empty for most refusals
+     *
+     * Throws no exceptions.
+     */
+    public Map<String, String> fields() {
+        return fields;
     }
 }

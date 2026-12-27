@@ -39,6 +39,7 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handleRefusal(ApiException refusal) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(refusal.status(), refusal.getMessage());
         problem.setProperty(CODE, refusal.code());
+        refusal.fields().forEach(problem::setProperty);
         return ResponseEntity.status(refusal.status()).body(problem);
     }
 

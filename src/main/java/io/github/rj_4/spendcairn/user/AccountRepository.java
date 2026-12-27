@@ -64,6 +64,18 @@ class AccountRepository {
     }
 
     /**
+     * Tells whether an account is blocked.
+     *
+     * @param userId the account
+     * @return true if there is such an account and its status is BLOCKED
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    boolean isBlocked(UUID userId) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT FROM app_user WHERE id = ? AND status = 'BLOCKED')",
+                Boolean.class, userId);
+    }
+
+    /**
      * Adds an account.
      *
      * @param userId      the ID of the new account

@@ -55,6 +55,17 @@ public class AccountService {
     }
 
     /**
+     * Tells whether a user is blocked and may not use the app.
+     *
+     * @param userId the account
+     * @return true if it is blocked
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public boolean isBlocked(UUID userId) {
+        return accounts.isBlocked(userId);
+    }
+
+    /**
      * Gives the display name of an account.
      *
      * @param userId the account
