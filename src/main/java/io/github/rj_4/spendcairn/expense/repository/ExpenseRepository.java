@@ -6,9 +6,13 @@ import io.github.rj_4.spendcairn.expense.model.Expense;
 import io.github.rj_4.spendcairn.expense.model.PaymentMode;
 import io.github.rj_4.spendcairn.expense.model.RepaymentStatus;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -29,6 +33,34 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     Optional<Expense> findByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * Finds the expenses of a user that follow one place in the list (LIST-2, LIST-4). The list has the
+     * newest expense date first, then the one added last, then the higher ID, so that no two expenses
+     * share a place. The place is given by those three values and not by a count, so that an expense
+     * added or deleted meanwhile moves no other one between pages.
+     *
+     * @param userId         the user of the session
+     * @param from           the first expense date, included
+     * @param to             the last expense date, included
+     * @param categories     the categories to take, at least one
+     * @param afterDate      the expense date of the place
+     * @param afterCreatedAt when the expense of that place was added
+     * @param afterId        the ID of the expense of that place
+     * @param limit          the most expenses to give
+     * @return the expenses after that place, in the order of the list, without the one at the place
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    @Query("""
+            select e from Expense e
+            where e.userId = :userId and e.expenseDate between :from and :to and e.category in :categories
+                and (e.expenseDate < :afterDate
+                    or (e.expenseDate = :afterDate and (e.createdAt < :afterCreatedAt
+                        or (e.createdAt = :afterCreatedAt and e.id < :afterId))))
+            order by e.expenseDate desc, e.createdAt desc, e.id desc
+            """)
+    List<Expense> findPage(UUID userId, LocalDate from, LocalDate to, Collection<Category> categories,
+            LocalDate afterDate, Instant afterCreatedAt, UUID afterId, Limit limit);
 
     /**
      * Adds an expense, unless one with this ID exists, of this user or of another. If a request that

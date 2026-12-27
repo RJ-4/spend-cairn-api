@@ -269,14 +269,14 @@ public class ExpenseService {
     }
 
     /**
-     * Copies a stored expense into what the service gives.
+     * Copies a stored expense into what the services of this module give.
      *
      * @param expense the row
      * @return its values
      *
      * Throws no exceptions.
      */
-    private static ExpenseDetails details(Expense expense) {
+    static ExpenseDetails details(Expense expense) {
         return new ExpenseDetails(expense.getId(), expense.getExpenseDate(), expense.getDescription(),
                 expense.getNotes(), expense.getPaymentMode(), expense.getBillAmount(), expense.getPaidAmount(),
                 expense.getExpectedBackAmount(), expense.getRepaymentStatus(), expense.getMyExpenseAmount(),

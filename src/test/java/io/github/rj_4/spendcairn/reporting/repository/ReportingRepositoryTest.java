@@ -1,0 +1,84 @@
+package io.github.rj_4.spendcairn.reporting.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.rj_4.spendcairn.TestData;
+import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.Totals;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * The user filter of the totals on its own. Row-level security would hide a missing filter, so each
+ * query runs in the transaction of the expenses' owner, where row security allows the rows, and names
+ * another user (SEC-1).
+ */
+@SpringBootTest
+class ReportingRepositoryTest {
+
+    @Autowired
+    private ReportingRepository reportingRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserTransaction userTransaction;
+
+    private TestData testData;
+
+    /**
+     * Removes the users of the test with their expenses.
+     *
+     * @throws org.springframework.dao.DataAccessException if a row cannot be removed
+     */
+    @AfterEach
+    void deleteUsers() {
+        testData.deleteUsers();
+    }
+
+    /**
+     * The totals that name another user are 0, with and without categories, and those that name the owner
+     * are not, which shows that the period and the category match.
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void sec1TheTotalsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        testData.createExpense(owner, "500", "500", "200", "PENDING");
+        DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+
+        userTransaction.execute(owner, () -> {
+            for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
+                assertThat(amounts(reportingRepository.totals(other, year, categories))).containsExactly("0", "0", "0");
+                assertThat(amounts(reportingRepository.totals(owner, year, categories)))
+                        .containsExactly("300", "500", "200");
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Writes totals without trailing zeros, so that they can be compared by value.
+     *
+     * @param totals the totals
+     * @return my expense, total paid and pending back
+     *
+     * Throws no exceptions.
+     */
+    private static List<String> amounts(Totals totals) {
+        return List.of(totals.myExpenseAmount().stripTrailingZeros().toPlainString(),
+                totals.totalPaidAmount().stripTrailingZeros().toPlainString(),
+                totals.pendingBackAmount().stripTrailingZeros().toPlainString());
+    }
+}
