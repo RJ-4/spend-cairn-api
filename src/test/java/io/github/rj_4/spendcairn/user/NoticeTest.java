@@ -1,0 +1,416 @@
+package io.github.rj_4.spendcairn.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+
+import io.github.rj_4.spendcairn.LocalHttp;
+import io.github.rj_4.spendcairn.TestData;
+import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.io.IOException;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The privacy notice and its acceptance, through the API of the running application, against the real
+ * PostgreSQL. There is no expense endpoint yet, so {@link StandInExpenses} stands for every endpoint
+ * that is not exempt: nothing about it says that it needs the acceptance.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(NoticeTest.StandInExpenses.class)
+class NoticeTest {
+
+    private static final Instant NOW = Instant.parse("2026-01-15T10:00:00Z");
+    private static final String NOTICE = "/api/v1/notice";
+    private static final String ME = "/api/v1/me";
+    private static final String ACCEPT = "/api/v1/me/notice-acceptance";
+    private static final String EXPENSES = "/api/v1/stand-in-expenses";
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    @TestBean
+    private Clock clock;
+
+    @MockitoSpyBean
+    private PrivacyNotice notice;
+
+    @MockitoSpyBean
+    private AccountService accounts;
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private UserTransaction userTransaction;
+
+    private TestData data;
+
+    /**
+     * Gives the application a clock that stands still, in place of its own.
+     *
+     * @return the clock
+     *
+     * Throws no exceptions.
+     */
+    static Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
+
+    /**
+     * Prepares the helper that creates users.
+     *
+     * Throws no exceptions.
+     */
+    @BeforeEach
+    void prepare() {
+        data = new TestData(jdbc, userTransaction);
+    }
+
+    /**
+     * Removes the users that a test created, with their sessions.
+     *
+     * @throws org.springframework.dao.DataAccessException if a row cannot be removed
+     */
+    @AfterEach
+    void cleanUp() {
+        data.deleteUsers();
+    }
+
+    /**
+     * Checks that the login screen, which has no session, can read the notice, and so can a user who has
+     * not accepted it.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void priv1TheNoticeCanBeReadWithoutLogin() throws Exception {
+        HttpResponse<String> response = LocalHttp.get(port, NOTICE);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = read(response);
+        assertThat(body.propertyNames()).containsExactlyInAnyOrder("version", "title", "paragraphs");
+        assertThat(body.get("version").asInt()).isEqualTo(1);
+        assertThat(body.get("title").asString()).isEqualTo("Privacy notice");
+        assertThat(body.get("paragraphs").valueStream().map(JsonNode::asString).toList())
+                .isEqualTo(new PrivacyNoticeConfig().privacyNotice().paragraphs());
+        assertThat(LocalHttp.get(port, NOTICE, bearer(data.createUser())).statusCode()).isEqualTo(200);
+    }
+
+    /**
+     * Checks that reading the notice needs no session but still passes the checks of every request: the
+     * app's version and the size of the body.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void app2TheNoticeStillNeedsTheAppVersionAndASmallBody() throws Exception {
+        assertProblem(LocalHttp.exchange(port, "GET", NOTICE, BodyPublishers.noBody()), 426, "UPDATE_REQUIRED");
+        assertProblem(LocalHttp.exchange(port, "GET", NOTICE, BodyPublishers.ofByteArray(new byte[64 * 1024 + 1]),
+                "X-App-Version", "0.1.0", "X-Forwarded-For", LocalHttp.newAddress()), 413, "REQUEST_TOO_LARGE");
+    }
+
+    /**
+     * Checks that only reading the notice is open: another method on its address needs a session, and
+     * then the acceptance.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth6OnlyReadingTheNoticeIsOpen() throws Exception {
+        assertProblem(LocalHttp.post(port, NOTICE, "{}"), 401, "UNAUTHENTICATED");
+        assertProblem(LocalHttp.post(port, NOTICE, "{}", bearer(data.createUser())), 403, "NOTICE_REQUIRED");
+    }
+
+    /**
+     * Checks that expenses cannot be read or written before the notice is accepted, and can afterwards.
+     * An address that does not exist is refused in the same way.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth5ExpensesCannotBeUsedBeforeAccepting() throws Exception {
+        String token = bearer(data.createUser());
+
+        assertProblem(LocalHttp.get(port, EXPENSES, token), 403, "NOTICE_REQUIRED");
+        assertProblem(LocalHttp.post(port, EXPENSES, "{}", token), 403, "NOTICE_REQUIRED");
+        assertProblem(LocalHttp.send(port, "DELETE", EXPENSES, token), 403, "NOTICE_REQUIRED");
+        assertProblem(LocalHttp.get(port, "/api/v1/nothing", token), 403, "NOTICE_REQUIRED");
+        assertProblem(LocalHttp.send(port, "PATCH", ME, token), 403, "NOTICE_REQUIRED");
+
+        assertThat(accept(token, 1).statusCode()).isEqualTo(204);
+
+        assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
+        assertThat(LocalHttp.post(port, EXPENSES, "{}", token).statusCode()).isEqualTo(200);
+    }
+
+    /**
+     * Checks that without a session the answer is still that there is none, not that the notice is
+     * missing.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth6WithoutASessionExpensesAreUnauthenticated() throws Exception {
+        assertProblem(LocalHttp.get(port, EXPENSES), 401, "UNAUTHENTICATED");
+        assertProblem(LocalHttp.get(port, EXPENSES, "Bearer made-up-token"), 401, "UNAUTHENTICATED");
+    }
+
+    /**
+     * Checks the endpoints that need no acceptance: the profile, which says that nothing is accepted,
+     * account deletion, the login endpoints for a phone that still sends its token, and logout. Deleting
+     * an account is not built yet, so its answer is that the method is not known, and not that the
+     * notice is missing.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth5TheExemptEndpointsWorkBeforeAccepting() throws Exception {
+        String token = bearer(data.createUser());
+
+        HttpResponse<String> profile = LocalHttp.get(port, ME, token);
+        assertThat(profile.statusCode()).isEqualTo(200);
+        assertThat(profile.body())
+                .isEqualTo("{\"displayName\":\"Test user\",\"noticeVersion\":1,\"acceptedNoticeVersion\":null}");
+        assertProblem(LocalHttp.send(port, "DELETE", ME, token), 405, "METHOD_NOT_ALLOWED");
+        assertThat(LocalHttp.post(port, "/api/v1/auth/nonce", "", token).statusCode()).isEqualTo(200);
+        assertProblem(LocalHttp.post(port, "/api/v1/auth/google", "{}", token), 400, "INVALID_REQUEST");
+        assertThat(LocalHttp.post(port, "/api/v1/auth/logout", "", token).statusCode()).isEqualTo(204);
+    }
+
+    /**
+     * Checks that an acceptance stores the version and the time, and that the profile then shows it.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth5AnAcceptanceStoresTheVersionAndTheTime() throws Exception {
+        UUID userId = data.createUser();
+        String token = bearer(userId);
+
+        HttpResponse<String> response = accept(token, 1);
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.body()).isEmpty();
+        assertThat(stored(userId))
+                .containsEntry("notice_version", 1)
+                .containsEntry("notice_accepted_at", Timestamp.from(NOW));
+        assertThat(read(LocalHttp.get(port, ME, token)).get("acceptedNoticeVersion").asInt()).isEqualTo(1);
+    }
+
+    /**
+     * Checks that nothing is stored without a version and a true confirmation to be 18 or older.
+     *
+     * @param body what is sent
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"version\":1,\"adult\":false}", "{\"version\":1}", "{\"version\":1,\"adult\":null}",
+            "{\"adult\":true}", "{\"version\":null,\"adult\":true}", "{\"version\":2,\"adult\":false}",
+            "{\"version\":1,\"adult\":\"perhaps\"}", "{}", "not json", ""})
+    void auth5WithoutTheConfirmationNothingIsAccepted(String body) throws Exception {
+        UUID userId = data.createUser();
+
+        assertProblem(LocalHttp.post(port, ACCEPT, body, bearer(userId)), 400, "INVALID_REQUEST");
+
+        assertThat(stored(userId)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
+    }
+
+    /**
+     * Checks that only the current version can be accepted.
+     *
+     * @param version a version that is not the current one
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource({"0", "2", "-1"})
+    void priv2AnotherVersionIsOutdated(int version) throws Exception {
+        UUID userId = data.createUser();
+
+        assertProblem(accept(bearer(userId), version), 409, "NOTICE_OUTDATED");
+
+        assertThat(stored(userId)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
+    }
+
+    /**
+     * Checks that a new version of the notice stops a user who accepted the one before, until the new
+     * one is accepted.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void priv2RaisingTheVersionAsksAgain() throws Exception {
+        String token = bearer(data.createUser());
+        accept(token, 1);
+        assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
+
+        doReturn(2).when(notice).version();
+
+        assertProblem(LocalHttp.get(port, EXPENSES, token), 403, "NOTICE_REQUIRED");
+        JsonNode profile = read(LocalHttp.get(port, ME, token));
+        assertThat(profile.get("noticeVersion").asInt()).isEqualTo(2);
+        assertThat(profile.get("acceptedNoticeVersion").asInt()).isEqualTo(1);
+        assertThat(read(LocalHttp.get(port, NOTICE)).get("version").asInt()).isEqualTo(2);
+        assertProblem(accept(token, 1), 409, "NOTICE_OUTDATED");
+
+        assertThat(accept(token, 2).statusCode()).isEqualTo(204);
+
+        assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
+    }
+
+    /**
+     * Checks that an acceptance counts for the user of the session only, also when the request names
+     * another one.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1AUserAcceptsForNobodyElse() throws Exception {
+        UUID first = data.createUser();
+        UUID second = data.createUser();
+        String secondToken = bearer(second);
+
+        HttpResponse<String> response = LocalHttp.post(port, ACCEPT + "?userId=" + second,
+                "{\"version\":1,\"adult\":true,\"userId\":\"" + second + "\"}", bearer(first));
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(stored(first)).containsEntry("notice_version", 1);
+        assertThat(stored(second)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
+        assertProblem(LocalHttp.get(port, EXPENSES, secondToken), 403, "NOTICE_REQUIRED");
+    }
+
+    /**
+     * Checks that a blocked user is told that, and not to accept the notice.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void adm4TheBlockIsCheckedBeforeTheNotice() throws Exception {
+        UUID userId = data.createUser();
+        String token = bearer(userId);
+        jdbc.update("UPDATE app_user SET status = 'BLOCKED' WHERE id = ?", userId);
+
+        assertProblem(LocalHttp.get(port, EXPENSES, token), 403, "BLOCKED");
+        assertProblem(accept(token, 1), 403, "BLOCKED");
+    }
+
+    /**
+     * Checks that a failure while looking up the acceptance is a server error: it neither lets the
+     * request through nor asks the user to accept again.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void auth5AFailureOfTheNoticeCheckIsAServerError() throws Exception {
+        String token = bearer(data.createUser());
+        doThrow(new IllegalStateException("A failure that the test asked for"))
+                .when(accounts).hasAcceptedNotice(any());
+
+        assertProblem(LocalHttp.get(port, EXPENSES, token), 500, "INTERNAL_SERVER_ERROR");
+    }
+
+    /**
+     * Starts a session of a user and writes it as the header that a request sends.
+     *
+     * @param userId the user
+     * @return the value of the {@code Authorization} header
+     * @throws org.springframework.dao.DataAccessException if the row cannot be added
+     */
+    private String bearer(UUID userId) {
+        return "Bearer " + data.createSession(userId);
+    }
+
+    /**
+     * Accepts a version of the notice and confirms to be 18 or older.
+     *
+     * @param authorization the session
+     * @param version       the version that is accepted
+     * @return the answer
+     * @throws IOException          if the request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private HttpResponse<String> accept(String authorization, int version) throws IOException, InterruptedException {
+        return LocalHttp.post(port, ACCEPT, "{\"version\":" + version + ",\"adult\":true}", authorization);
+    }
+
+    /**
+     * Reads what is stored about a user's acceptance.
+     *
+     * @param userId the user
+     * @return the columns {@code notice_version} and {@code notice_accepted_at}
+     * @throws org.springframework.dao.DataAccessException if there is no such user
+     */
+    private Map<String, Object> stored(UUID userId) {
+        return jdbc.queryForMap("SELECT notice_version, notice_accepted_at FROM app_user WHERE id = ?", userId);
+    }
+
+    /**
+     * Reads the body of an answer.
+     *
+     * @param response the answer
+     * @return the JSON
+     * @throws tools.jackson.core.JacksonException if the body is not JSON
+     */
+    private JsonNode read(HttpResponse<String> response) {
+        return json.readTree(response.body());
+    }
+
+    /**
+     * Checks that an answer is a refusal in the API's error format.
+     *
+     * @param response the answer
+     * @param status   the status it must have
+     * @param code     the code it must have
+     * @throws AssertionError if the answer is something else
+     */
+    private void assertProblem(HttpResponse<String> response, int status, String code) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+        assertThat(read(response).get("code").asString()).isEqualTo(code);
+    }
+
+    /** An endpoint as a later step adds one: nothing in it speaks of the notice. */
+    @RestController
+    static class StandInExpenses {
+
+        /**
+         * Answers any request to the stand-in address.
+         *
+         * @return a fixed text
+         *
+         * Throws no exceptions.
+         */
+        @RequestMapping(path = EXPENSES,
+                method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.DELETE})
+        String use() {
+            return "used";
+        }
+    }
+}

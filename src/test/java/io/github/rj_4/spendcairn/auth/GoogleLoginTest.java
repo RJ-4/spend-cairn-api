@@ -376,7 +376,7 @@ class GoogleLoginTest {
 
     /**
      * Checks that the errors Spring MVC makes itself also carry a code. An unknown path is found to be
-     * unknown only with a session.
+     * unknown only with a session whose user has accepted the privacy notice.
      *
      * @throws Exception if a request fails
      */
@@ -384,6 +384,8 @@ class GoogleLoginTest {
     void errorsOfSpringCarryACodeToo() throws Exception {
         String token = json.readTree(logIn(sign(claims(newSubject(), ALLOWED, newNonce()))).body())
                 .get("token").asString();
+        assertThat(LocalHttp.post(port, "/api/v1/me/notice-acceptance", "{\"version\":1,\"adult\":true}",
+                "Bearer " + token).statusCode()).isEqualTo(204);
 
         assertProblem(LocalHttp.get(port, "/api/v1/nothing", "Bearer " + token), 404, "NOT_FOUND");
         assertProblem(LocalHttp.get(port, "/api/v1/auth/nonce"), 405, "METHOD_NOT_ALLOWED");

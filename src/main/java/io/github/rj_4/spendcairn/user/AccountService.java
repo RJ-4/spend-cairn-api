@@ -1,12 +1,16 @@
 package io.github.rj_4.spendcairn.user;
 
+import io.github.rj_4.spendcairn.common.ApiException;
+import java.time.Clock;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The accounts of the users. An account is separate from its login method (AUTH-2), and other modules
- * reach accounts only through this class.
+ * reach accounts only through this class. It also holds the rules of the privacy notice (AUTH-5,
+ * PRIV-2), whose acceptance is stored with the account.
  */
 @Service
 public class AccountService {
@@ -18,16 +22,22 @@ public class AccountService {
     private static final int LONGEST_NAME = 50;
 
     private final AccountRepository accounts;
+    private final PrivacyNotice notice;
+    private final Clock clock;
 
     /**
      * Creates the service.
      *
      * @param accounts reads and writes the accounts
+     * @param notice   the current privacy notice
+     * @param clock    tells the time of an acceptance
      *
      * Throws no exceptions.
      */
-    AccountService(AccountRepository accounts) {
+    AccountService(AccountRepository accounts, PrivacyNotice notice, Clock clock) {
         this.accounts = accounts;
+        this.notice = notice;
+        this.clock = clock;
     }
 
     /**
@@ -66,15 +76,62 @@ public class AccountService {
     }
 
     /**
-     * Gives the display name of an account.
+     * Tells whether a user has accepted the current privacy notice, which everything beyond the own
+     * profile needs (AUTH-5). After a new version the answer is false until that one is accepted
+     * (PRIV-2).
      *
      * @param userId the account
-     * @return the name
+     * @return true if the current version is the accepted one
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public boolean hasAcceptedNotice(UUID userId) {
+        return accounts.hasAcceptedNotice(userId, notice.version());
+    }
+
+    /**
+     * Gives the current privacy notice.
+     *
+     * @return the notice
+     *
+     * Throws no exceptions.
+     */
+    PrivacyNotice currentNotice() {
+        return notice;
+    }
+
+    /**
+     * Stores that a user accepted the current privacy notice and confirmed to be 18 or older, with the
+     * time. Nothing is stored without the confirmation, so every stored acceptance includes it.
+     *
+     * @param userId  the account
+     * @param version the version that the user read, or null
+     * @param adult   the confirmation to be 18 or older, or null
+     * @throws ApiException 400 {@code INVALID_REQUEST} if there is no version or {@code adult} is not
+     *                      true, and 409 {@code NOTICE_OUTDATED} if the version is not the current one
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    void acceptNotice(UUID userId, Integer version, Boolean adult) {
+        if (version == null || !Boolean.TRUE.equals(adult)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                    "version is required, and adult must be true.");
+        }
+        if (version != notice.version()) {
+            throw new ApiException(HttpStatus.CONFLICT, "NOTICE_OUTDATED",
+                    "The privacy notice has changed. Read the current one.");
+        }
+        accounts.saveNoticeAcceptance(userId, version, clock.instant());
+    }
+
+    /**
+     * Gives the profile of an account.
+     *
+     * @param userId the account
+     * @return the profile
      * @throws org.springframework.dao.DataAccessException if there is no such account, or the database
      *                                                     cannot be read
      */
-    String displayNameOf(UUID userId) {
-        return accounts.findDisplayName(userId);
+    Profile profileOf(UUID userId) {
+        return accounts.findProfile(userId);
     }
 
     /**

@@ -1,5 +1,7 @@
 package io.github.rj_4.spendcairn.user;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -52,15 +54,45 @@ class AccountRepository {
     }
 
     /**
-     * Reads the display name of an account.
+     * Reads the profile of an account.
      *
      * @param userId the account
-     * @return the name
+     * @return the display name and the accepted version of the notice
      * @throws org.springframework.dao.DataAccessException if there is no such account, or the database
      *                                                     cannot be read
      */
-    String findDisplayName(UUID userId) {
-        return jdbc.queryForObject("SELECT display_name FROM app_user WHERE id = ?", String.class, userId);
+    Profile findProfile(UUID userId) {
+        return jdbc.queryForObject("SELECT display_name, notice_version FROM app_user WHERE id = ?",
+                (row, number) -> new Profile(row.getString("display_name"),
+                        row.getObject("notice_version", Integer.class)),
+                userId);
+    }
+
+    /**
+     * Tells whether an account has accepted a version of the privacy notice, as its latest one.
+     *
+     * @param userId  the account
+     * @param version the version of the notice
+     * @return true if there is such an account and it accepted this version
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    boolean hasAcceptedNotice(UUID userId, int version) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT FROM app_user WHERE id = ? AND notice_version = ?)",
+                Boolean.class, userId, version);
+    }
+
+    /**
+     * Stores that an account accepted a version of the privacy notice. It replaces what was stored for
+     * an earlier acceptance.
+     *
+     * @param userId  the account
+     * @param version the accepted version
+     * @param time    when it was accepted
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    void saveNoticeAcceptance(UUID userId, int version, Instant time) {
+        jdbc.update("UPDATE app_user SET notice_version = ?, notice_accepted_at = ? WHERE id = ?",
+                version, Timestamp.from(time), userId);
     }
 
     /**
