@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. No feature can be used yet.
+**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. It checks a Google login and creates the account, but gives no session yet, so no feature can be used.
 
 ## What it will do
 
@@ -13,7 +13,7 @@ The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal exp
 
 ## Technology
 
-Java 25, Spring Boot 4.2, Spring Security 7 (from the login step on), Flyway and PostgreSQL 19.
+Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens), Flyway and PostgreSQL 19.
 
 ## What you need
 
@@ -165,6 +165,10 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 | `SPENDCAIRN_TEST_DB_OWNER_USER` | `sc_owner` | The tests' migrations |
 | `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` | none | The tests' migrations |
 | `SERVER_PORT` | `8080` | The backend |
+| `SPENDCAIRN_GOOGLE_CLIENT_ID` | none | The Google login: the "Web" client ID from Google Cloud |
+| `SPENDCAIRN_ALLOWED_EMAILS` | none | The Google login: the addresses that may log in, separated by commas |
+
+With either of the last two empty, nobody can log in. To try a login on your PC, add them to `application-local.yml` with the names from the example file. The tests need neither.
 
 ## When the database is not running
 

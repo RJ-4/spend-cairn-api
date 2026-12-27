@@ -20,6 +20,17 @@ spring:
     user: ${SPENDCAIRN_DB_OWNER_USER:sc_owner}
     password: ${SPENDCAIRN_DB_OWNER_PASSWORD:}
 
+# Google login (design section 5.1). With either of the first two empty, as they are by default,
+# nobody can log in. On the server they come from Parameter Store, never from this repository.
+spendcairn:
+  auth:
+    # The "Web" client ID from Google Cloud. A token must have been made for it.
+    google-client-id: ${SPENDCAIRN_GOOGLE_CLIENT_ID:}
+    # The only addresses that may sign up or log in, separated by commas (AUTH-3).
+    allowed-emails: ${SPENDCAIRN_ALLOWED_EMAILS:}
+    # Google's public keys, which check the signature of a token.
+    google-keys-url: https://www.googleapis.com/oauth2/v3/certs
+
 # The environment variable SERVER_PORT changes it.
 server:
   port: 8080
