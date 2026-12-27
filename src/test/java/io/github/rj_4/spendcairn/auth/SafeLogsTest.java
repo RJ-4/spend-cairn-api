@@ -202,8 +202,8 @@ class SafeLogsTest {
     }
 
     /**
-     * Checks database errors whose messages quote stored data: a name, the description of an expense
-     * and a value of the statement. The log still names the exceptions, the database's code and the
+     * Checks database errors whose messages quote data: a stored name, a value of the statement and
+     * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.
      *
      * @param output what is written to the console
@@ -216,6 +216,9 @@ class SafeLogsTest {
         String authorization = "Bearer " + data.createSession(userId);
         String description = plant("Expense");
         String value = plant("SqlValue");
+        UUID expenseId = data.createExpense(userId);
+        userTransaction.execute(userId,
+                () -> jdbc.update("UPDATE expense SET description = ? WHERE id = ?", description, expenseId));
 
         // The check of every logged-in request reads the database, and here fails in it.
         List<Answer<Boolean>> failures = List.of(
@@ -223,12 +226,10 @@ class SafeLogsTest {
                 call -> jdbc.update("UPDATE app_user SET status = ? WHERE id = ?", value, userId) > 0,
                 // "invalid input syntax for type integer: ...", with the value itself.
                 call -> jdbc.queryForObject("SELECT ?::int", Integer.class, value) > 0,
-                // "Failing row contains (...)", with the expense.
-                call -> userTransaction.execute(userId, () -> jdbc.update("""
-                        INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
-                                             paid_amount, expected_back_amount, category_source)
-                        VALUES (?, ?, current_date, ?, 'UPI', 1, 2, 0, 'DEFAULT')
-                        """, UUID.randomUUID(), userId, description)) > 0);
+                // "invalid input syntax for type integer: ...", with the description of the expense. A
+                // refused row would not show it: with row-level security, PostgreSQL leaves the row out.
+                call -> userTransaction.execute(userId, () -> jdbc.queryForObject(
+                        "SELECT description::int FROM expense WHERE id = ?", Integer.class, expenseId)) > 0);
 
         for (Answer<Boolean> failure : failures) {
             doAnswer(failure).when(accounts).isBlocked(userId);
