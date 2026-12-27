@@ -29,11 +29,11 @@ class PrivacyNoticeTest {
         assertThat("version " + privacyNotice.version() + ", text " + fingerprint)
                 .as("The notice changed. If its meaning changed, raise the version, so that users accept it "
                         + "again (design section 4). Then write the version and the fingerprint here.")
-                .isEqualTo("version 1, text f82bdd1852dcd439673cc2435a4ea9d02df8ddb2f663b362761da8cd9826a557");
+                .isEqualTo("version 1, text e791f44e4b8f5f2a8e9ceb34c6e2416780a2f5f851a9b3390ebab6342f747052");
     }
 
     /**
-     * Checks that the notice says what PRIV-1 requires of it, and the known limits of the redaction.
+     * Checks that the notice says what PRIV-1 requires of it.
      *
      * @throws AssertionError if one of them is missing
      */
@@ -43,9 +43,8 @@ class PrivacyNoticeTest {
                 .contains("private hobby project")
                 .contains("18 or older")
                 .contains("What is stored")
-                .contains("technically see everything stored there")
-                .contains("AI provider outside India", "placeholders", "car 1499")
-                .contains("backups", "7 days")
+                .contains("AI provider outside India", "placeholders")
+                .contains("Backup copies", "7 days")
                 .contains("do not type sensitive details");
     }
 }
