@@ -33,6 +33,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    // Checks Google's signed ID tokens. Only this part of Spring Security, so that no request
+    // is filtered by it.
+    implementation("org.springframework.security:spring-security-oauth2-jose")
 
     // Flyway needs a separate module for PostgreSQL.
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
