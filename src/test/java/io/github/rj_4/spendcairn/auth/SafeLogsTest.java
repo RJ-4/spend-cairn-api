@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.stubbing.Answer;
+import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -296,6 +297,10 @@ class SafeLogsTest {
                             "Caused by: java.lang.IllegalArgumentException");
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(before);
+            // Spring Boot's clean-up after the failed start stops passing Java's own logging, which
+            // Tomcat uses, on to Logback. The other tests need it.
+            SLF4JBridgeHandler.removeHandlersForRootLogger();
+            SLF4JBridgeHandler.install();
         }
     }
 

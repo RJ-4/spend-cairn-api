@@ -46,7 +46,7 @@ class RequestLogFilterTest {
      * @throws AssertionError   if a line is written
      */
     @Test
-    void theHealthCheckIsNotLogged(CapturedOutput output) throws ServletException, IOException {
+    void sec6TheHealthCheckIsNotLogged(CapturedOutput output) throws ServletException, IOException {
         new RequestLogFilter().doFilter(new MockHttpServletRequest("GET", "/actuator/health"),
                 new MockHttpServletResponse(), (ignored, alsoIgnored) -> {
                 });

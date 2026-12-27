@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.SQLException;
+import org.flywaydb.core.internal.logging.slf4j.Slf4jLog;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
@@ -52,19 +53,19 @@ class ApprovedFieldsLayoutTest {
     }
 
     /**
-     * Checks that a line of Tomcat, which logs through a class of its own, names the place in our code
+     * Checks that a line of Flyway, which like Tomcat logs through a class of its own, names the place
      * that called it, not that class.
      *
      * @param output what is written to the console
      * @throws AssertionError if the wrapper is named
      */
     @Test
-    void aLoggingWrapperIsPassedOver(CapturedOutput output) {
-        org.apache.juli.logging.LogFactory.getLog("org.example.wrapped").warn("planted-wrapped");
+    void sec6ALoggingWrapperIsPassedOver(CapturedOutput output) {
+        new Slf4jLog(LoggerFactory.getLogger("org.example.wrapped")).warn("planted-wrapped");
 
         assertThat(output.getAll())
                 .contains("org.example.wrapped at " + ApprovedFieldsLayoutTest.class.getName()
-                        + ".aLoggingWrapperIsPassedOver(")
+                        + ".sec6ALoggingWrapperIsPassedOver(")
                 .doesNotContain("planted");
     }
 
