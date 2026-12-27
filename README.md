@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and log out. Every other request needs a session, which ends after 30 days without use. No feature for expenses exists yet.
+**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and log out. Every other request needs a session, which ends after 30 days without use. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body and whether the user is blocked. No feature for expenses exists yet.
 
 ## What it will do
 
@@ -103,7 +103,17 @@ The backend is ready when the log says `Started SpendCairnApplication`. In a sec
 curl.exe http://localhost:8080/actuator/health
 ```
 
-It answers `{"status":"UP"}`. Stop the backend with Ctrl+C.
+It answers `{"status":"UP"}`.
+
+Every request under `/api` must state the version of the app in the header `X-App-Version`, such as this one, which starts a login:
+
+```powershell
+curl.exe -X POST -H "X-App-Version: 0.1.0" http://localhost:8080/api/v1/auth/nonce
+```
+
+It answers `{"nonce":"…"}`. Without the header, or with a version below the minimum, it answers 426 `UPDATE_REQUIRED`. Section 4 of the design lists the other refusals.
+
+Stop the backend with Ctrl+C.
 
 ## Test it
 
@@ -165,6 +175,7 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 | `SPENDCAIRN_TEST_DB_OWNER_USER` | `sc_owner` | The tests' migrations |
 | `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` | none | The tests' migrations |
 | `SERVER_PORT` | `8080` | The backend |
+| `SPENDCAIRN_MIN_APP_VERSION` | `0.1.0` | The oldest app version that the API serves |
 | `SPENDCAIRN_GOOGLE_CLIENT_ID` | none | The Google login: the "Web" client ID from Google Cloud |
 | `SPENDCAIRN_ALLOWED_EMAILS` | none | The Google login: the addresses that may log in, separated by commas |
 

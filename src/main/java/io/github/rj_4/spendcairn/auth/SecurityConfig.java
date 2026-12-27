@@ -1,8 +1,10 @@
 package io.github.rj_4.spendcairn.auth;
 
 import io.github.rj_4.spendcairn.common.ApiException;
+import io.github.rj_4.spendcairn.user.AccountService;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -15,8 +17,9 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Who may call what (AUTH-6, design section 5.3). Every request needs a session, except those listed
- * here, so that a new endpoint is protected without anyone having to remember it.
+ * Who may call what (AUTH-6), and the checks on every request in the order of design section 5.3. Every
+ * request needs a session, except those listed here, so that a new endpoint is protected without anyone
+ * having to remember it.
  */
 @Configuration
 class SecurityConfig {
@@ -25,21 +28,31 @@ class SecurityConfig {
     private static final String[] OPEN_PATHS = {"/api/v1/auth/nonce", "/api/v1/auth/google", "/actuator/health"};
 
     /**
-     * Builds the checks that every request passes.
+     * Builds the checks that every request passes. Those under {@code /api} are, in this order: the
+     * app's version, the rate limit, the size of the body, the session, and that the user is not
+     * blocked. The session is read before the rate limit, which counts by user, but a request without
+     * one is refused only after it.
      *
      * <p>CSRF protection is off. It stops another web site from using a login that the browser sends
      * by itself, such as a cookie. This API has no cookies: a request is logged in only by the header
      * that the app adds itself. For the same reason no server-side web session is made.
      *
-     * @param http     Spring Security's settings
-     * @param sessions knows the sessions
-     * @param errors   gives an error the API's format
+     * @param http              Spring Security's settings
+     * @param sessions          knows the sessions
+     * @param limiter           counts the requests
+     * @param accounts          knows who is blocked
+     * @param minimumAppVersion the oldest app version that may use the server, as x.y.z
+     * @param errors            gives an error the API's format
      * @return the checks
-     * @throws org.springframework.beans.factory.BeanCreationException if they cannot be built
+     * @throws IllegalArgumentException                                if the minimum version cannot be read
+     * @throws org.springframework.beans.factory.BeanCreationException if the checks cannot be built
      */
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, SessionService sessions,
+    SecurityFilterChain apiSecurity(HttpSecurity http, SessionService sessions, RateLimiter limiter,
+            AccountService accounts, @Value("${spendcairn.minimum-app-version}") String minimumAppVersion,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
+        AppVersion minimum = AppVersion.parse(minimumAppVersion).orElseThrow(() -> new IllegalArgumentException(
+                "spendcairn.minimum-app-version must have the form x.y.z"));
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(web -> web.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -55,7 +68,13 @@ class SecurityConfig {
                 .exceptionHandling(failures -> failures.authenticationEntryPoint((request, response, failure) ->
                         errors.resolveException(request, response, null, new ApiException(HttpStatus.UNAUTHORIZED,
                                 "UNAUTHENTICATED", "Log in first."))))
+                // Filters that are put before the same filter run in the order in which they are added
+                // here. All run before Spring Security names a request without a session "anonymous".
+                .addFilterBefore(new AppVersionFilter(minimum, errors), AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new SessionFilter(sessions, errors), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new RateLimitFilter(limiter, errors), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new BodyLimitFilter(errors), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new BlockedUserFilter(accounts, errors), AnonymousAuthenticationFilter.class)
                 .build();
     }
 

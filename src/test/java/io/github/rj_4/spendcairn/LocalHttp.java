@@ -6,12 +6,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** Sends real HTTP requests to an application that a test has started on this PC. */
+/**
+ * Sends real HTTP requests to an application that a test has started on this PC. Unless a method says
+ * otherwise, a request states the app version that the server requires at least, and comes from a
+ * made-up address of its own, as if Caddy had passed it on, so that tests do not share a rate limit.
+ */
 public final class LocalHttp {
 
     /** How long the Android app waits for a whole health request before it gives up. */
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
+
+    private static final AtomicInteger ADDRESSES = new AtomicInteger();
 
     /**
      * Prevents instances, because the class has only static methods.
@@ -105,6 +112,39 @@ public final class LocalHttp {
     }
 
     /**
+     * Sends a request with exactly the headers given: no app version and no address are added.
+     *
+     * @param port    the port the application listens on
+     * @param method  the HTTP method
+     * @param path    the path to request, starting with {@code /}
+     * @param body    what to send as the body
+     * @param headers the name and value of each header, one after the other
+     * @return the status code, headers and body of the answer
+     * @throws IOException              if the request cannot be sent, or no answer arrives within 5
+     *                                  seconds
+     * @throws InterruptedException     if the thread is interrupted while waiting
+     * @throws IllegalArgumentException if a header cannot be sent
+     */
+    public static HttpResponse<String> exchange(int port, String method, String path,
+            HttpRequest.BodyPublisher body, String... headers) throws IOException, InterruptedException {
+        HttpRequest.Builder request = bare(port, path).method(method, body);
+        return send(headers.length == 0 ? request : request.headers(headers));
+    }
+
+    /**
+     * Gives a made-up address that no request of the tests has come from, out of the range that is
+     * kept for tests of networks.
+     *
+     * @return the address
+     *
+     * Throws no exceptions.
+     */
+    public static String newAddress() {
+        int number = ADDRESSES.incrementAndGet();
+        return "198.18." + (number >> 8 & 0xFF) + "." + (number & 0xFF);
+    }
+
+    /**
      * Adds an {@code Authorization} header to a request.
      *
      * @param request       the request
@@ -117,7 +157,7 @@ public final class LocalHttp {
     }
 
     /**
-     * Starts a request to the application on this PC.
+     * Starts a request to the application on this PC, with an app version and an address.
      *
      * @param port the port the application listens on
      * @param path the path to request, starting with {@code /}
@@ -125,6 +165,20 @@ public final class LocalHttp {
      * @throws IllegalArgumentException if the path does not give a valid address
      */
     private static HttpRequest.Builder request(int port, String path) {
+        return bare(port, path)
+                .header("X-App-Version", "0.1.0")
+                .header("X-Forwarded-For", newAddress());
+    }
+
+    /**
+     * Starts a request to the application on this PC without any headers of its own.
+     *
+     * @param port the port the application listens on
+     * @param path the path to request, starting with {@code /}
+     * @return the request, still a GET
+     * @throws IllegalArgumentException if the path does not give a valid address
+     */
+    private static HttpRequest.Builder bare(int port, String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(TIMEOUT);
     }
 
