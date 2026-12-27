@@ -17,11 +17,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,6 +51,9 @@ class NoticeTest {
     private static final String ME = "/api/v1/me";
     private static final String ACCEPT = "/api/v1/me/notice-acceptance";
     private static final String EXPENSES = "/api/v1/stand-in-expenses";
+
+    /** The version of the notice as it is written now. The tests never write the number itself. */
+    private static final int CURRENT = new PrivacyNoticeConfig().privacyNotice().version();
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -117,7 +121,7 @@ class NoticeTest {
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode body = read(response);
         assertThat(body.propertyNames()).containsExactlyInAnyOrder("version", "title", "paragraphs");
-        assertThat(body.get("version").asInt()).isEqualTo(1);
+        assertThat(body.get("version").asInt()).isEqualTo(CURRENT);
         assertThat(body.get("title").asString()).isEqualTo("Privacy notice");
         assertThat(body.get("paragraphs").valueStream().map(JsonNode::asString).toList())
                 .isEqualTo(new PrivacyNoticeConfig().privacyNotice().paragraphs());
@@ -165,7 +169,7 @@ class NoticeTest {
         assertProblem(LocalHttp.get(port, "/api/v1/nothing", token), 403, "NOTICE_REQUIRED");
         assertProblem(LocalHttp.send(port, "PATCH", ME, token), 403, "NOTICE_REQUIRED");
 
-        assertThat(accept(token, 1).statusCode()).isEqualTo(204);
+        assertThat(accept(token, CURRENT).statusCode()).isEqualTo(204);
 
         assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
         assertThat(LocalHttp.post(port, EXPENSES, "{}", token).statusCode()).isEqualTo(200);
@@ -198,7 +202,8 @@ class NoticeTest {
         HttpResponse<String> profile = LocalHttp.get(port, ME, token);
         assertThat(profile.statusCode()).isEqualTo(200);
         assertThat(profile.body())
-                .isEqualTo("{\"displayName\":\"Test user\",\"noticeVersion\":1,\"acceptedNoticeVersion\":null}");
+                .isEqualTo("{\"displayName\":\"Test user\",\"noticeVersion\":" + CURRENT
+                        + ",\"acceptedNoticeVersion\":null}");
         assertProblem(LocalHttp.send(port, "DELETE", ME, token), 405, "METHOD_NOT_ALLOWED");
         assertThat(LocalHttp.post(port, "/api/v1/auth/nonce", "", token).statusCode()).isEqualTo(200);
         assertProblem(LocalHttp.post(port, "/api/v1/auth/google", "{}", token), 400, "INVALID_REQUEST");
@@ -215,30 +220,31 @@ class NoticeTest {
         UUID userId = data.createUser();
         String token = bearer(userId);
 
-        HttpResponse<String> response = accept(token, 1);
+        HttpResponse<String> response = accept(token, CURRENT);
 
         assertThat(response.statusCode()).isEqualTo(204);
         assertThat(response.body()).isEmpty();
         assertThat(stored(userId))
-                .containsEntry("notice_version", 1)
+                .containsEntry("notice_version", CURRENT)
                 .containsEntry("notice_accepted_at", Timestamp.from(NOW));
-        assertThat(read(LocalHttp.get(port, ME, token)).get("acceptedNoticeVersion").asInt()).isEqualTo(1);
+        assertThat(read(LocalHttp.get(port, ME, token)).get("acceptedNoticeVersion").asInt()).isEqualTo(CURRENT);
     }
 
     /**
      * Checks that nothing is stored without a version and a true confirmation to be 18 or older.
      *
-     * @param body what is sent
+     * @param body what is sent, with {@code %1$d} for the current version and {@code %2$d} for the next
      * @throws Exception if a request fails
      */
     @ParameterizedTest
-    @ValueSource(strings = {"{\"version\":1,\"adult\":false}", "{\"version\":1}", "{\"version\":1,\"adult\":null}",
-            "{\"adult\":true}", "{\"version\":null,\"adult\":true}", "{\"version\":2,\"adult\":false}",
-            "{\"version\":1,\"adult\":\"perhaps\"}", "{}", "not json", ""})
+    @ValueSource(strings = {"{\"version\":%1$d,\"adult\":false}", "{\"version\":%1$d}",
+            "{\"version\":%1$d,\"adult\":null}", "{\"adult\":true}", "{\"version\":null,\"adult\":true}",
+            "{\"version\":%2$d,\"adult\":false}", "{\"version\":%1$d,\"adult\":\"perhaps\"}", "{}", "not json", ""})
     void auth5WithoutTheConfirmationNothingIsAccepted(String body) throws Exception {
         UUID userId = data.createUser();
 
-        assertProblem(LocalHttp.post(port, ACCEPT, body, bearer(userId)), 400, "INVALID_REQUEST");
+        assertProblem(LocalHttp.post(port, ACCEPT, body.formatted(CURRENT, CURRENT + 1), bearer(userId)),
+                400, "INVALID_REQUEST");
 
         assertThat(stored(userId)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
     }
@@ -250,13 +256,24 @@ class NoticeTest {
      * @throws Exception if a request fails
      */
     @ParameterizedTest
-    @CsvSource({"0", "2", "-1"})
+    @MethodSource("otherVersions")
     void priv2AnotherVersionIsOutdated(int version) throws Exception {
         UUID userId = data.createUser();
 
         assertProblem(accept(bearer(userId), version), 409, "NOTICE_OUTDATED");
 
         assertThat(stored(userId)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
+    }
+
+    /**
+     * Gives versions that are not the current one: the one before, the one after and a negative one.
+     *
+     * @return the versions
+     *
+     * Throws no exceptions.
+     */
+    static IntStream otherVersions() {
+        return IntStream.of(CURRENT - 1, CURRENT + 1, -1);
     }
 
     /**
@@ -268,19 +285,20 @@ class NoticeTest {
     @Test
     void priv2RaisingTheVersionAsksAgain() throws Exception {
         String token = bearer(data.createUser());
-        accept(token, 1);
+        accept(token, CURRENT);
         assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
 
-        doReturn(2).when(notice).version();
+        int raised = CURRENT + 1;
+        doReturn(raised).when(notice).version();
 
         assertProblem(LocalHttp.get(port, EXPENSES, token), 403, "NOTICE_REQUIRED");
         JsonNode profile = read(LocalHttp.get(port, ME, token));
-        assertThat(profile.get("noticeVersion").asInt()).isEqualTo(2);
-        assertThat(profile.get("acceptedNoticeVersion").asInt()).isEqualTo(1);
-        assertThat(read(LocalHttp.get(port, NOTICE)).get("version").asInt()).isEqualTo(2);
-        assertProblem(accept(token, 1), 409, "NOTICE_OUTDATED");
+        assertThat(profile.get("noticeVersion").asInt()).isEqualTo(raised);
+        assertThat(profile.get("acceptedNoticeVersion").asInt()).isEqualTo(CURRENT);
+        assertThat(read(LocalHttp.get(port, NOTICE)).get("version").asInt()).isEqualTo(raised);
+        assertProblem(accept(token, CURRENT), 409, "NOTICE_OUTDATED");
 
-        assertThat(accept(token, 2).statusCode()).isEqualTo(204);
+        assertThat(accept(token, raised).statusCode()).isEqualTo(204);
 
         assertThat(LocalHttp.get(port, EXPENSES, token).statusCode()).isEqualTo(200);
     }
@@ -298,10 +316,10 @@ class NoticeTest {
         String secondToken = bearer(second);
 
         HttpResponse<String> response = LocalHttp.post(port, ACCEPT + "?userId=" + second,
-                "{\"version\":1,\"adult\":true,\"userId\":\"" + second + "\"}", bearer(first));
+                "{\"version\":" + CURRENT + ",\"adult\":true,\"userId\":\"" + second + "\"}", bearer(first));
 
         assertThat(response.statusCode()).isEqualTo(204);
-        assertThat(stored(first)).containsEntry("notice_version", 1);
+        assertThat(stored(first)).containsEntry("notice_version", CURRENT);
         assertThat(stored(second)).containsEntry("notice_version", null).containsEntry("notice_accepted_at", null);
         assertProblem(LocalHttp.get(port, EXPENSES, secondToken), 403, "NOTICE_REQUIRED");
     }
@@ -318,7 +336,7 @@ class NoticeTest {
         jdbc.update("UPDATE app_user SET status = 'BLOCKED' WHERE id = ?", userId);
 
         assertProblem(LocalHttp.get(port, EXPENSES, token), 403, "BLOCKED");
-        assertProblem(accept(token, 1), 403, "BLOCKED");
+        assertProblem(accept(token, CURRENT), 403, "BLOCKED");
     }
 
     /**

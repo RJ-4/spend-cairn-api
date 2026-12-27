@@ -384,7 +384,8 @@ class GoogleLoginTest {
     void errorsOfSpringCarryACodeToo() throws Exception {
         String token = json.readTree(logIn(sign(claims(newSubject(), ALLOWED, newNonce()))).body())
                 .get("token").asString();
-        assertThat(LocalHttp.post(port, "/api/v1/me/notice-acceptance", "{\"version\":1,\"adult\":true}",
+        assertThat(LocalHttp.post(port, "/api/v1/me/notice-acceptance",
+                "{\"version\":" + LocalHttp.noticeVersion(port) + ",\"adult\":true}",
                 "Bearer " + token).statusCode()).isEqualTo(204);
 
         assertProblem(LocalHttp.get(port, "/api/v1/nothing", "Bearer " + token), 404, "NOT_FOUND");

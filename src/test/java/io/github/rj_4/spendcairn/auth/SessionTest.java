@@ -111,7 +111,8 @@ class SessionTest {
         HttpResponse<String> response = me(token);
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo(
-                "{\"displayName\":\"First Person\",\"noticeVersion\":1,\"acceptedNoticeVersion\":null}");
+                "{\"displayName\":\"First Person\",\"noticeVersion\":" + LocalHttp.noticeVersion(port)
+                        + ",\"acceptedNoticeVersion\":null}");
     }
 
     /**

@@ -126,11 +126,12 @@ class SafeLogsTest {
         String authorization = "Bearer " + token;
 
         // The acceptance of the notice, refused and accepted. After it, an unknown path is found unknown.
+        int version = LocalHttp.noticeVersion(port);
         assertStatus(400, LocalHttp.post(port, ACCEPT,
                 "{\"version\": \"" + plant("NoticeVersion") + "\", \"adult\": true}", authorization));
         assertStatus(400, LocalHttp.post(port, ACCEPT,
-                "{\"version\": 1, \"adult\": \"" + plant("Adult") + "\"}", authorization));
-        assertStatus(204, LocalHttp.post(port, ACCEPT, "{\"version\": 1, \"adult\": true, \""
+                "{\"version\": " + version + ", \"adult\": \"" + plant("Adult") + "\"}", authorization));
+        assertStatus(204, LocalHttp.post(port, ACCEPT, "{\"version\": " + version + ", \"adult\": true, \""
                 + plant("AcceptanceField") + "\": \"" + plant("AcceptanceValue") + "\"}", authorization));
 
         assertStatus(401, LocalHttp.get(port, "/api/v1/" + plant("Path")));
