@@ -87,6 +87,24 @@ public final class LocalHttp {
     }
 
     /**
+     * Sends a request with any HTTP method and no body, with an {@code Authorization} header.
+     *
+     * @param port          the port the application listens on
+     * @param method        the HTTP method, which may be one that HTTP does not define
+     * @param path          the path to request, starting with {@code /}
+     * @param authorization the value of the header, such as {@code Bearer ...}, or null to send none
+     * @return the status code, headers and body of the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives within 5
+     *                              seconds
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    public static HttpResponse<String> send(int port, String method, String path, String authorization)
+            throws IOException, InterruptedException {
+        return send(authorized(request(port, path), authorization)
+                .method(method, HttpRequest.BodyPublishers.noBody()));
+    }
+
+    /**
      * Adds an {@code Authorization} header to a request.
      *
      * @param request       the request

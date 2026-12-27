@@ -24,6 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -337,16 +338,23 @@ class SessionTest {
     }
 
     /**
-     * Checks that a request that Spring Security refuses as malformed keeps its own status. A 401
-     * would make the app forget its token.
+     * Checks that a request that Spring Security refuses as malformed is a bad request in the API's
+     * error format, also with a good token. A 401 would make the app forget its token.
      *
+     * @param method the HTTP method of the request
+     * @param path   an address, or a good one for a method that is not known
      * @throws Exception if a request fails
      */
-    @Test
-    void auth6ARefusedAddressIsNotAnEndedSession() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"GET, /api/v1/me;x=1", "GET, /api/v1//me", "MADEUP, /api/v1/me"})
+    void auth6ARefusedRequestIsNotAnEndedSession(String method, String path) throws Exception {
         String token = logIn(newSubject(), "Test Person");
 
-        assertThat(LocalHttp.get(port, "/api/v1/me;x=1", "Bearer " + token).statusCode()).isEqualTo(400);
+        HttpResponse<String> response = LocalHttp.send(port, method, path, "Bearer " + token);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo("INVALID_REQUEST");
     }
 
     /**

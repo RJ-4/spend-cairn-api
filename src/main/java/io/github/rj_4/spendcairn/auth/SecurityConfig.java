@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -56,5 +57,25 @@ class SecurityConfig {
                                 "UNAUTHENTICATED", "Log in first."))))
                 .addFilterBefore(new SessionFilter(sessions, errors), AnonymousAuthenticationFilter.class)
                 .build();
+    }
+
+    /**
+     * Answers a request that Spring Security refuses as malformed before any check, such as one with a
+     * semicolon or a double slash in its address, or with an unknown HTTP method: 400
+     * {@code INVALID_REQUEST} in the API's error format (design section 4). Without this the answer
+     * would have another format. Spring Security finds the bean by its type.
+     *
+     * <p>The reason of the refusal is not passed on, because it can quote what was sent.
+     *
+     * @param errors gives an error the API's format
+     * @return the handler of refused requests
+     *
+     * Throws no exceptions.
+     */
+    @Bean
+    RequestRejectedHandler refusedRequests(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
+        return (request, response, failure) -> errors.resolveException(request, response, null,
+                new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request cannot be read."));
     }
 }
