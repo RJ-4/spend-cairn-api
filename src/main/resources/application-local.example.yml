@@ -15,3 +15,8 @@ SPENDCAIRN_DB_OWNER_PASSWORD: ''
 SPENDCAIRN_TEST_DB_PASSWORD: ''
 # The password of sc_owner.
 SPENDCAIRN_TEST_DB_OWNER_PASSWORD: ''
+# Google login. With either one empty, nobody can log in.
+# The "Web" client ID from Google Cloud.
+SPENDCAIRN_GOOGLE_CLIENT_ID: ''
+# The email addresses that may log in, separated by commas.
+SPENDCAIRN_ALLOWED_EMAILS: ''

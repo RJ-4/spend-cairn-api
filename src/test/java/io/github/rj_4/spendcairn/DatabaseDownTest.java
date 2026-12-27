@@ -18,6 +18,17 @@ import org.springframework.context.ConfigurableApplicationContext;
 class DatabaseDownTest {
 
     /**
+     * Let the application start although there is no database, as if it went away later: Flyway is
+     * off, the pool does not try to connect first, and Hibernate is told the kind of database, which it
+     * would otherwise ask the database for.
+     */
+    private static final String[] RUNNING = {
+        "--spring.flyway.enabled=false",
+        "--spring.datasource.hikari.initialization-fail-timeout=-1",
+        "--spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect"
+    };
+
+    /**
      * Checks that the application stops during startup, instead of serving requests with a database
      * that may not have been migrated.
      *
@@ -40,11 +51,8 @@ class DatabaseDownTest {
      */
     @Test
     void healthIsDownWhenTheDatabaseCannotBeReached() throws IOException, InterruptedException {
-        // Flyway is off and the pool does not try to connect first, so that the application can start.
-        // A health request then waits for a connection, as it does when the database goes away later.
-        try (ConfigurableApplicationContext application = startWithoutDatabase(
-                "--spring.flyway.enabled=false",
-                "--spring.datasource.hikari.initialization-fail-timeout=-1")) {
+        // A health request waits for a connection, as it does when the database goes away later.
+        try (ConfigurableApplicationContext application = startWithoutDatabase(RUNNING)) {
             int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 
             // This test is about a database that goes away while the application already runs. The
@@ -56,6 +64,29 @@ class DatabaseDownTest {
 
             assertThat(response.statusCode()).isEqualTo(503);
             assertThat(response.body()).isEqualTo("{\"status\":\"DOWN\"}");
+        }
+    }
+
+    /**
+     * Checks that a request with a token, while the database cannot be reached, gets a server error
+     * and not 401. A 401 would make the app forget its token and ask the user to log in again.
+     *
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     * @throws AssertionError       if the status code or the code is different
+     */
+    @Test
+    void auth6ADatabaseThatCannotBeReachedDoesNotEndASession() throws IOException, InterruptedException {
+        try (ConfigurableApplicationContext application = startWithoutDatabase(RUNNING)) {
+            int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+            // As in the health test, so that the slow first request is not the one that is timed.
+            LocalHttp.get(port, "/");
+
+            HttpResponse<String> response = LocalHttp.get(port, "/api/v1/me", "Bearer made-up-token");
+
+            assertThat(response.statusCode()).isEqualTo(500);
+            assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+            assertThat(response.body()).contains("\"code\":\"INTERNAL_SERVER_ERROR\"");
         }
     }
 

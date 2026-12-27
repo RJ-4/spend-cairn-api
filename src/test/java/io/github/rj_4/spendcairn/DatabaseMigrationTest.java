@@ -22,7 +22,7 @@ class DatabaseMigrationTest {
     private Flyway flyway;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     /**
      * Checks that the test database is PostgreSQL 19, the version used on the PC, in the pipeline and
@@ -32,7 +32,7 @@ class DatabaseMigrationTest {
      */
     @Test
     void testDatabaseIsPostgreSql19() {
-        Integer versionNumber = jdbc.queryForObject("SHOW server_version_num", Integer.class);
+        Integer versionNumber = jdbcTemplate.queryForObject("SHOW server_version_num", Integer.class);
 
         // The number is 190000 for 19.0, 190001 for 19.1 and so on.
         assertThat(versionNumber / 10_000).isEqualTo(19);
@@ -61,20 +61,20 @@ class DatabaseMigrationTest {
     @Test
     void allMigrationsRunOnAnEmptySchema() {
         String schema = "migration_test_" + UUID.randomUUID().toString().replace("-", "");
-        Flyway emptySchema = Flyway.configure()
+        Flyway emptySchemaFlyway = Flyway.configure()
                 .configuration(flyway.getConfiguration())
                 .schemas(schema)
                 .defaultSchema(schema)
                 .load();
 
         try {
-            MigrateResult result = emptySchema.migrate();
+            MigrateResult result = emptySchemaFlyway.migrate();
 
             assertThat(result.success).isTrue();
             assertThat(result.migrationsExecuted)
                     .isPositive()
                     .isEqualTo(flyway.info().applied().length);
-            assertThat(emptySchema.info().pending()).isEmpty();
+            assertThat(emptySchemaFlyway.info().pending()).isEmpty();
         } finally {
             // A schema name cannot be a query parameter. This one is generated above.
             owner().execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");

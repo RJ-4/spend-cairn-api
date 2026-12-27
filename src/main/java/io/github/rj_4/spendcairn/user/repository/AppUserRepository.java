@@ -1,0 +1,48 @@
+package io.github.rj_4.spendcairn.user.repository;
+
+import io.github.rj_4.spendcairn.user.model.AccountStatus;
+import io.github.rj_4.spendcairn.user.model.AppUser;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+/** The accounts, the table {@code app_user}. */
+public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
+
+    /**
+     * Tells whether an account has a status.
+     *
+     * @param id     the account
+     * @param status the status
+     * @return true if there is such an account and it has this status
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    boolean existsByIdAndStatus(UUID id, AccountStatus status);
+
+    /**
+     * Tells whether an account has accepted a version of the privacy notice, as its latest one.
+     *
+     * @param id            the account
+     * @param noticeVersion the version of the notice
+     * @return true if there is such an account and it accepted this version
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    boolean existsByIdAndNoticeVersion(UUID id, int noticeVersion);
+
+    /**
+     * Stores that an account accepted a version of the privacy notice. It replaces what was stored for
+     * an earlier acceptance, and writes no other column, so that it cannot undo a change made at the
+     * same moment. Nothing happens if there is no such account.
+     *
+     * @param id      the account
+     * @param version the accepted version
+     * @param time    when it was accepted
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written, or there
+     *                                                     is no transaction
+     */
+    @Modifying
+    @Query("update AppUser u set u.noticeVersion = :version, u.noticeAcceptedAt = :time where u.id = :id")
+    void saveNoticeAcceptance(UUID id, int version, Instant time);
+}

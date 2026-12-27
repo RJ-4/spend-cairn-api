@@ -15,14 +15,49 @@ spring:
       # reached.
       connection-timeout: 3000
       validation-timeout: 2000
+  jpa:
+    # Off, so that no data is loaded lazily after the transaction, without the user that row-level
+    # security needs, and no request keeps its connection until it ends. A query on expense still
+    # needs UserTransaction: outside it, it runs and finds nothing.
+    open-in-view: false
+    hibernate:
+      # Only Flyway changes the schema.
+      ddl-auto: none
   # Migrations run as sc_owner, which owns the tables. Flyway uses the URL of the datasource.
   flyway:
     user: ${SPENDCAIRN_DB_OWNER_USER:sc_owner}
     password: ${SPENDCAIRN_DB_OWNER_PASSWORD:}
+  # The API takes only JSON. Otherwise Spring would read a form sent with PUT, PATCH or DELETE before
+  # any check, and at any size.
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
 
-# The environment variable SERVER_PORT changes it.
+# Google login (design section 5.1). With either of the first two empty, as they are by default,
+# nobody can log in. On the server they come from Parameter Store, never from this repository.
+spendcairn:
+  # An app older than this must be updated before it can do anything else (APP-2). Raise it only when
+  # old versions must stop.
+  minimum-app-version: ${SPENDCAIRN_MIN_APP_VERSION:0.1.0}
+  auth:
+    # The "Web" client ID from Google Cloud. A token must have been made for it.
+    google-client-id: ${SPENDCAIRN_GOOGLE_CLIENT_ID:}
+    # The only addresses that may sign up or log in, separated by commas (AUTH-3).
+    allowed-emails: ${SPENDCAIRN_ALLOWED_EMAILS:}
+    # Google's public keys, which check the signature of a token.
+    google-keys-url: https://www.googleapis.com/oauth2/v3/certs
+
+# The environment variable SERVER_PORT changes the port.
 server:
   port: 8080
+  # On the server every request comes through Caddy, so the caller's address is in X-Forwarded-For,
+  # which Caddy sets and a caller cannot. Tomcat reads it only from a private address. The rate
+  # limit counts by this address (LIM-1, design section 5.3).
+  request:
+    header:
+      forwarded:
+        strategy: web-server
 
 # Only the health endpoint exists, and it shows the status without any details.
 management:

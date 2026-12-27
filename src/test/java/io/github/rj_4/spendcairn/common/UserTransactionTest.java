@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.TestData;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -22,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class UserTransactionTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
@@ -30,7 +33,10 @@ class UserTransactionTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private TestData data;
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private TestData testData;
     private UUID user;
 
     /**
@@ -40,8 +46,8 @@ class UserTransactionTest {
      */
     @BeforeEach
     void createUser() {
-        data = new TestData(jdbc, userTransaction);
-        user = data.createUser();
+        testData = new TestData(jdbcTemplate, userTransaction);
+        user = testData.createUser();
     }
 
     /**
@@ -51,7 +57,7 @@ class UserTransactionTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -73,7 +79,7 @@ class UserTransactionTest {
      */
     @Test
     void commitsTheWork() {
-        data.createExpense(user);
+        testData.createExpense(user);
 
         assertThat(expenseCount()).isOne();
     }
@@ -88,7 +94,7 @@ class UserTransactionTest {
         IllegalArgumentException failure = new IllegalArgumentException("made-up failure");
 
         assertThatThrownBy(() -> userTransaction.execute(user, () -> {
-            data.insertExpense(UUID.randomUUID(), user, "100", "100", "0", null);
+            testData.insertExpense(UUID.randomUUID(), user, "100", "100", "0", null);
             throw failure;
         })).isSameAs(failure);
 
@@ -146,13 +152,63 @@ class UserTransactionTest {
     }
 
     /**
+     * Checks that a query through JPA sees the expenses of the transaction's user only, and none
+     * outside such a transaction.
+     *
+     * @throws AssertionError if it sees another user's expense, or one without a user
+     */
+    @Test
+    void sec1AQueryThroughJpaSeesOnlyTheUsersExpenses() {
+        UUID other = testData.createUser();
+        testData.createExpense(user);
+        testData.createExpense(other);
+
+        List<?> ownRows = userTransaction.execute(user, this::expenseOwnersThroughJpa);
+        List<?> rowsWithoutUser = new TransactionTemplate(transactionManager)
+                .execute(status -> expenseOwnersThroughJpa());
+
+        assertThat(ownRows).isEqualTo(List.of(user));
+        assertThat(rowsWithoutUser).isEmpty();
+        assertThat(expenseOwnersThroughJpa()).isEmpty();
+    }
+
+    /**
+     * Checks that {@code JdbcTemplate} and JPA work in the same database transaction, on which the user
+     * is set.
+     *
+     * @throws AssertionError if their transactions or their users differ
+     */
+    @Test
+    void sec1JdbcAndJpaShareTheTransaction() {
+        String query = "SELECT pg_current_xact_id()::text || ' ' || current_setting('app.user_id')";
+
+        userTransaction.execute(user, () -> {
+            String throughJdbc = jdbcTemplate.queryForObject(query, String.class);
+
+            assertThat(entityManager.createNativeQuery(query, String.class).getSingleResult()).isEqualTo(throughJdbc);
+            assertThat(throughJdbc).endsWith(user.toString());
+            return null;
+        });
+    }
+
+    /**
+     * Reads through JPA whose the visible expenses are.
+     *
+     * @return the user ID of each visible expense
+     * @throws jakarta.persistence.PersistenceException if the query fails
+     */
+    private List<?> expenseOwnersThroughJpa() {
+        return entityManager.createNativeQuery("SELECT user_id FROM expense", UUID.class).getResultList();
+    }
+
+    /**
      * Reads the user that is set on the current connection.
      *
      * @return the value of {@code app.user_id}, or null or empty when no user is set
      * @throws DataAccessException if the query fails
      */
     private String currentUserSetting() {
-        return jdbc.queryForObject("SELECT current_setting('app.user_id', true)", String.class);
+        return jdbcTemplate.queryForObject("SELECT current_setting('app.user_id', true)", String.class);
     }
 
     /**
@@ -163,6 +219,6 @@ class UserTransactionTest {
      */
     private int expenseCount() {
         return userTransaction.execute(user, () ->
-                jdbc.queryForObject("SELECT count(*) FROM expense", Integer.class));
+                jdbcTemplate.queryForObject("SELECT count(*) FROM expense", Integer.class));
     }
 }

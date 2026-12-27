@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. No feature can be used yet.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted. No feature for expenses exists yet.
 
 ## What it will do
 
@@ -13,7 +13,7 @@ The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal exp
 
 ## Technology
 
-Java 25, Spring Boot 4.2, Spring Security 7 (from the login step on), Flyway and PostgreSQL 19.
+Java 25, Spring Boot 4.2, Spring Security 7 (for the check of Google's ID tokens and of each request's session), Spring Data JPA (Hibernate), Flyway and PostgreSQL 19.
 
 ## What you need
 
@@ -103,7 +103,35 @@ The backend is ready when the log says `Started SpendCairnApplication`. In a sec
 curl.exe http://localhost:8080/actuator/health
 ```
 
-It answers `{"status":"UP"}`. Stop the backend with Ctrl+C.
+It answers `{"status":"UP"}`.
+
+Every request under `/api` must state the version of the app in the header `X-App-Version`, such as this one, which starts a login:
+
+```powershell
+curl.exe -X POST -H "X-App-Version: 0.1.0" http://localhost:8080/api/v1/auth/nonce
+```
+
+It answers `{"nonce":"…"}`. Without the header, or with a version below the minimum, it answers 426 `UPDATE_REQUIRED`. Section 4 of the design lists the other refusals.
+
+The privacy notice needs no login:
+
+```powershell
+curl.exe -H "X-App-Version: 0.1.0" http://localhost:8080/api/v1/notice
+```
+
+It answers `{"version":1,"title":"Privacy notice","paragraphs":[…]}`.
+
+Stop the backend with Ctrl+C.
+
+## Logs
+
+The logs hold approved fields only (SEC-6, design section 10.1). Each API request gives one line:
+
+```
+2026-12-27T10:15:30.123Z INFO [http-nio-8080-exec-1] io.github.rj_4.spendcairn.common.RequestLogFilter - Request method=GET route=/api/v1/me status=200 durationMs=12
+```
+
+A line of a library has no message, only the place in the code that logged it, such as `at com.zaxxer.hikari.pool.HikariPool.checkFailFast(HikariPool.java:580)`. An error names its exceptions, their places and the database's code (`SQLSTATE`), but no message. To read what a library meant, open the named line of its source.
 
 ## Test it
 
@@ -123,7 +151,7 @@ One class, or one test:
 
 The report is in `build\reports\tests\test\index.html`.
 
-On every push, GitHub builds the jar, runs all tests against its own PostgreSQL and fails if they cover less than 80% of the lines. Each run has the reports as a download. `SpendCairnApplication`, which only starts Spring Boot, is not counted. To run the same check here:
+On every push, GitHub builds the jar, runs all tests against its own PostgreSQL and fails if they cover less than 80% of the lines. Each run has the reports as a download. `SpendCairnApplication`, which only starts Spring Boot, is not counted in that figure. To run the same check here:
 
 ```powershell
 .\gradlew.bat build --continue --no-daemon
@@ -165,6 +193,11 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 | `SPENDCAIRN_TEST_DB_OWNER_USER` | `sc_owner` | The tests' migrations |
 | `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` | none | The tests' migrations |
 | `SERVER_PORT` | `8080` | The backend |
+| `SPENDCAIRN_MIN_APP_VERSION` | `0.1.0` | The oldest app version that the API serves |
+| `SPENDCAIRN_GOOGLE_CLIENT_ID` | none | The Google login: the "Web" client ID from Google Cloud |
+| `SPENDCAIRN_ALLOWED_EMAILS` | none | The Google login: the addresses that may log in, separated by commas |
+
+With either of the last two empty, nobody can log in. To try a login on your PC, add them to `application-local.yml` with the names from the example file. The tests need neither.
 
 ## When the database is not running
 

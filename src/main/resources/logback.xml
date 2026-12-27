@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Everything that is logged passes ApprovedFieldsLayout, which writes the approved fields only
+  (SEC-6, design section 10.1). Do not add an appender or an encoder without it. The file is
+  logback.xml, not logback-spring.xml, so that it applies before Spring Boot starts.
+-->
+<configuration>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="io.github.rj_4.spendcairn.common.ApprovedFieldsLayout"/>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

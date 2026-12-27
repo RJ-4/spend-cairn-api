@@ -8,6 +8,19 @@ spring:
     url: ${SPENDCAIRN_TEST_DB_URL:jdbc:postgresql://localhost:5432/spendcairn_test}
     username: ${SPENDCAIRN_TEST_DB_USER:sc_app}
     password: ${SPENDCAIRN_TEST_DB_PASSWORD:}
+    hikari:
+      # The tests keep many applications open at once, and each opens its pool when it starts. With
+      # the usual 10 connections each, PostgreSQL runs out of them.
+      minimum-idle: 1
   flyway:
     user: ${SPENDCAIRN_TEST_DB_OWNER_USER:sc_owner}
     password: ${SPENDCAIRN_TEST_DB_OWNER_PASSWORD:}
+
+# Google login in tests, with made-up values. They are set here directly, so that a PC's own
+# SPENDCAIRN_GOOGLE_CLIENT_ID and SPENDCAIRN_ALLOWED_EMAILS cannot change what a test does.
+spendcairn:
+  auth:
+    google-client-id: test-web-client.apps.example.com
+    allowed-emails: allowed.one@example.com,Allowed.Two@Example.com,changed.address@example.com
+    # Nothing listens here, so no test can call Google. Login tests serve their own key.
+    google-keys-url: http://127.0.0.1:1/certs

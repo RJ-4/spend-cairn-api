@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RowSecurityTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserTransaction userTransaction;
@@ -38,7 +38,7 @@ class RowSecurityTest {
     @Autowired
     private Flyway flyway;
 
-    private TestData data;
+    private TestData testData;
     private UUID firstUser;
     private UUID secondUser;
     private UUID firstExpense;
@@ -51,11 +51,11 @@ class RowSecurityTest {
      */
     @BeforeEach
     void createTwoUsers() {
-        data = new TestData(jdbc, userTransaction);
-        firstUser = data.createUser();
-        secondUser = data.createUser();
-        firstExpense = data.createExpense(firstUser);
-        secondExpense = data.createExpense(secondUser);
+        testData = new TestData(jdbcTemplate, userTransaction);
+        firstUser = testData.createUser();
+        secondUser = testData.createUser();
+        firstExpense = testData.createExpense(firstUser);
+        secondExpense = testData.createExpense(secondUser);
     }
 
     /**
@@ -65,7 +65,7 @@ class RowSecurityTest {
      */
     @AfterEach
     void deleteUsers() {
-        data.deleteUsers();
+        testData.deleteUsers();
     }
 
     /**
@@ -144,7 +144,7 @@ class RowSecurityTest {
     @Test
     void sec1UserCannotAddARowForAnotherUser() {
         assertRefusedByRowSecurity(() -> userTransaction.execute(firstUser, () ->
-                data.insertExpense(UUID.randomUUID(), secondUser, "100", "100", "0", null)));
+                testData.insertExpense(UUID.randomUUID(), secondUser, "100", "100", "0", null)));
 
         assertThat(countAsOwner()).isEqualTo(2);
     }
@@ -157,7 +157,7 @@ class RowSecurityTest {
     @Test
     void sec1RowCannotBeAddedWhenNoUserIsSet() {
         assertRefusedByRowSecurity(() ->
-                data.insertExpense(UUID.randomUUID(), firstUser, "100", "100", "0", null));
+                testData.insertExpense(UUID.randomUUID(), firstUser, "100", "100", "0", null));
 
         assertThat(countAsOwner()).isEqualTo(2);
     }
@@ -170,7 +170,7 @@ class RowSecurityTest {
     @Test
     void sec1UserCannotMoveARowToAnotherUser() {
         assertRefusedByRowSecurity(() -> userTransaction.execute(firstUser, () ->
-                jdbc.update("UPDATE expense SET user_id = ? WHERE id = ?", secondUser, firstExpense)));
+                jdbcTemplate.update("UPDATE expense SET user_id = ? WHERE id = ?", secondUser, firstExpense)));
 
         assertThat(visibleExpenses(firstUser)).containsExactly(firstExpense);
         assertThat(visibleExpenses(secondUser)).containsExactly(secondExpense);
@@ -184,9 +184,9 @@ class RowSecurityTest {
     @Test
     void sec1UserCannotChangeOrDeleteAnotherUsersRow() {
         int updated = userTransaction.execute(firstUser, () ->
-                jdbc.update("UPDATE expense SET description = 'Changed' WHERE id = ?", secondExpense));
+                jdbcTemplate.update("UPDATE expense SET description = 'Changed' WHERE id = ?", secondExpense));
         int deleted = userTransaction.execute(firstUser, () ->
-                jdbc.update("DELETE FROM expense WHERE id = ?", secondExpense));
+                jdbcTemplate.update("DELETE FROM expense WHERE id = ?", secondExpense));
 
         assertThat(updated).isZero();
         assertThat(deleted).isZero();
@@ -203,7 +203,7 @@ class RowSecurityTest {
      * @throws DataAccessException if the query fails
      */
     private List<UUID> visibleExpenses(UUID userId) {
-        return userTransaction.execute(userId, () -> jdbc.queryForList("SELECT id FROM expense", UUID.class));
+        return userTransaction.execute(userId, () -> jdbcTemplate.queryForList("SELECT id FROM expense", UUID.class));
     }
 
     /**
@@ -213,7 +213,7 @@ class RowSecurityTest {
      * @throws DataAccessException if the query fails
      */
     private Integer countWithoutUser() {
-        return jdbc.queryForObject("SELECT count(*) FROM expense", Integer.class);
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM expense", Integer.class);
     }
 
     /**
@@ -245,7 +245,7 @@ class RowSecurityTest {
      * @throws DataAccessException if the query fails
      */
     private Integer connectionId() {
-        return jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+        return jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class);
     }
 
     /**
@@ -255,7 +255,7 @@ class RowSecurityTest {
      * @throws DataAccessException if the query fails
      */
     private String currentUserSetting() {
-        return jdbc.queryForObject("SELECT current_setting('app.user_id', true)", String.class);
+        return jdbcTemplate.queryForObject("SELECT current_setting('app.user_id', true)", String.class);
     }
 
     /**
