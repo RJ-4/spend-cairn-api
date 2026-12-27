@@ -2,10 +2,11 @@ spring:
   application:
     name: spend-cairn-api
 
-  # Database. The password comes only from the environment, never from this repository.
+  # Database. The passwords come only from the environment, never from this repository.
+  # The application connects as sc_app, which row-level security applies to (design section 3.1).
   datasource:
     url: ${SPENDCAIRN_DB_URL:jdbc:postgresql://localhost:5432/spendcairn}
-    username: ${SPENDCAIRN_DB_USER:sc_owner}
+    username: ${SPENDCAIRN_DB_USER:sc_app}
     password: ${SPENDCAIRN_DB_PASSWORD:}
     hikari:
       # How long to wait for a connection, and for the check that an open one still works, in
@@ -14,6 +15,10 @@ spring:
       # reached.
       connection-timeout: 3000
       validation-timeout: 2000
+  # Migrations run as sc_owner, which owns the tables. Flyway uses the URL of the datasource.
+  flyway:
+    user: ${SPENDCAIRN_DB_OWNER_USER:sc_owner}
+    password: ${SPENDCAIRN_DB_OWNER_PASSWORD:}
 
 # The environment variable SERVER_PORT changes it.
 server:

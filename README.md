@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** a skeleton. It starts, updates the database and reports its health. It has no features yet.
+**Status:** it starts, updates the database and reports its health. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. No feature can be used yet.
 
 ## What it will do
 
@@ -31,21 +31,50 @@ Open the PostgreSQL shell as the administrator. It asks for the password of the 
 & "C:\Program Files\PostgreSQL\19\bin\psql.exe" -U postgres -h localhost
 ```
 
-Then run these lines one by one. `\password` asks you to choose a password for the new role, twice. Choose a new one, and do not put it in any file of this repository.
+Then run these lines one by one. `\password` asks you to choose a password for a new role, twice. Choose a different new one for each role, and do not put them in any file that Git tracks.
 
 ```
 CREATE ROLE sc_owner LOGIN;
 \password sc_owner
+CREATE ROLE sc_app LOGIN;
+\password sc_app
 CREATE DATABASE spendcairn OWNER sc_owner;
 CREATE DATABASE spendcairn_test OWNER sc_owner;
 \q
 ```
 
-The `spendcairn` database is for running the backend, and `spendcairn_test` is for the tests only. `sc_owner` is the account that owns the tables and runs the migrations (design section 3.1). For now the backend also connects with it.
+The `spendcairn` database is for running the backend, and `spendcairn_test` is for the tests only. There are two accounts (design section 3.1), and both work on both databases:
+
+- `sc_owner` owns the tables and runs the migrations.
+- `sc_app` is the account the backend connects with. It can only read and change rows, and row-level security hides other users' expenses from it.
+
+Do not make either of them a superuser, which would pass by row-level security.
+
+### If you set this up before there was `sc_app`
+
+Do this once. Open the PostgreSQL shell as above and run:
+
+```
+CREATE ROLE sc_app LOGIN;
+\password sc_app
+\q
+```
+
+Then change `src\main\resources\application-local.yml` to match the example file:
+
+| Line | Change |
+|---|---|
+| `SPENDCAIRN_DB_USER` | Change `sc_owner` to `sc_app` |
+| `SPENDCAIRN_DB_PASSWORD` | Change to the password of `sc_app` |
+| `SPENDCAIRN_DB_OWNER_PASSWORD` | Add, with the password of `sc_owner` |
+| `SPENDCAIRN_TEST_DB_PASSWORD` | Change to the password of `sc_app` |
+| `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` | Add, with the password of `sc_owner` |
+
+If you set any of these as environment variables instead, for example in IntelliJ, change them there.
 
 ## Save the database connection (once)
 
-Copy the example file, then write the password of the `sc_owner` role into both password lines of the copy:
+Copy the example file, then write the passwords into the copy. The comment above each password line names the role:
 
 ```powershell
 Copy-Item src\main\resources\application-local.example.yml src\main\resources\application-local.yml
@@ -59,7 +88,7 @@ Git ignores `application-local.yml`. Spring Boot reads it only when the `local` 
 
 Keep the names from the example. A `spring.datasource.*` setting in this file would override the test settings, and the tests would run against your development database.
 
-The file holds the password as plain text, and a build on your PC includes it. Use it only for your own PC.
+The file holds the passwords as plain text, and a build on your PC includes it. Use it only for your own PC.
 
 ## Run it
 
@@ -125,12 +154,16 @@ Each setting can be an environment variable, or, with the `local` profile, a lin
 
 | Variable | Default | Used by |
 |---|---|---|
-| `SPENDCAIRN_DB_URL` | `jdbc:postgresql://localhost:5432/spendcairn` | The backend |
-| `SPENDCAIRN_DB_USER` | `sc_owner` | The backend |
+| `SPENDCAIRN_DB_URL` | `jdbc:postgresql://localhost:5432/spendcairn` | The backend and its migrations |
+| `SPENDCAIRN_DB_USER` | `sc_app` | The backend |
 | `SPENDCAIRN_DB_PASSWORD` | none | The backend |
+| `SPENDCAIRN_DB_OWNER_USER` | `sc_owner` | The migrations |
+| `SPENDCAIRN_DB_OWNER_PASSWORD` | none | The migrations |
 | `SPENDCAIRN_TEST_DB_URL` | `jdbc:postgresql://localhost:5432/spendcairn_test` | The tests |
-| `SPENDCAIRN_TEST_DB_USER` | `sc_owner` | The tests |
+| `SPENDCAIRN_TEST_DB_USER` | `sc_app` | The tests |
 | `SPENDCAIRN_TEST_DB_PASSWORD` | none | The tests |
+| `SPENDCAIRN_TEST_DB_OWNER_USER` | `sc_owner` | The tests' migrations |
+| `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` | none | The tests' migrations |
 | `SERVER_PORT` | `8080` | The backend |
 
 ## When the database is not running

@@ -12,7 +12,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Proves that the migrations run on PostgreSQL 19. It needs the test database: without it the
- * application cannot start and every test here fails.
+ * application cannot start and every test here fails. The migration history and schemas belong to the
+ * owner's account, which Flyway uses, not to the application's.
  */
 @SpringBootTest
 class DatabaseMigrationTest {
@@ -44,7 +45,7 @@ class DatabaseMigrationTest {
      */
     @Test
     void startupAppliesTheFirstMigration() {
-        Boolean success = jdbc.queryForObject(
+        Boolean success = owner().queryForObject(
                 "SELECT success FROM flyway_schema_history WHERE version = '1'", Boolean.class);
 
         assertThat(success).isTrue();
@@ -76,7 +77,18 @@ class DatabaseMigrationTest {
             assertThat(emptySchema.info().pending()).isEmpty();
         } finally {
             // A schema name cannot be a query parameter. This one is generated above.
-            jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            owner().execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         }
+    }
+
+    /**
+     * Gives access to the database with the account that runs the migrations.
+     *
+     * @return runs statements as the owner of the tables
+     *
+     * Throws no exceptions.
+     */
+    private JdbcTemplate owner() {
+        return new JdbcTemplate(flyway.getConfiguration().getDataSource());
     }
 }
