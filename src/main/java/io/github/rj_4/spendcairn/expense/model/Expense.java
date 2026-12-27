@@ -59,6 +59,10 @@ public class Expense extends AssignedIdEntity<UUID> {
     @Column(insertable = false, updatable = false)
     private Instant updatedAt;
 
+    // The database sets it for a new row. The list is ordered by it (LIST-4).
+    @Column(insertable = false, updatable = false)
+    private Instant createdAt;
+
     // A generated column: the formula exists only in the database.
     @Column(insertable = false, updatable = false)
     private BigDecimal myExpenseAmount;
@@ -217,6 +221,17 @@ public class Expense extends AssignedIdEntity<UUID> {
      */
     public int getVersion() {
         return version;
+    }
+
+    /**
+     * Gives when the expense was added.
+     *
+     * @return the time, to the microsecond
+     *
+     * Throws no exceptions.
+     */
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     /**

@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense; listing and totals do not exist yet. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, and list the expenses of a period with their totals. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -142,6 +142,22 @@ Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/v1/expenses/$id
 ```
 
 The edit answers with the expense at version 1. The same edit again answers 409 `EXPENSE_CHANGED`. The deletion answers 204 and is for good.
+
+`GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from=2026-01-01&to=2026-01-31&category=DINING&category=OTHER" -Headers $headers
+```
+
+| Parameter | Values |
+|---|---|
+| `period` | `TODAY`, `WEEK`, `CURRENT_MONTH` (when not sent), `CURRENT_YEAR`, `LAST_YEAR`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR`, `LAST_FINANCIAL_YEAR` or `CUSTOM` |
+| `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
+| `category` | A category code, repeated for more than one. Without it, all categories. |
+| `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
+
+The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses` and `nextCursor`. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
 
 Stop the backend with Ctrl+C.
 

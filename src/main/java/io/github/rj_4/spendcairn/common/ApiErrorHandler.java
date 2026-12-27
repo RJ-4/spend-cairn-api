@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.common;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -40,6 +41,22 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
         problem.setProperty(CODE, refusal.code());
         refusal.fields().forEach(problem::setProperty);
         return problemAnswer(refusal.status(), problem);
+    }
+
+    /**
+     * Answers a request whose parameters Tomcat cannot take apart, such as one with a broken
+     * percent-code or more parameters than it reads: 400 {@code INVALID_REQUEST}. It is the caller's
+     * mistake, and would otherwise be answered as a failure of the server.
+     *
+     * @param failure what Tomcat could not read
+     * @return the error answer
+     *
+     * Throws no exceptions.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ProblemDetail> handleUnreadableParameters(InvalidParameterException failure) {
+        return handleRefusal(new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                "The parameters of the address could not be read."));
     }
 
     /**

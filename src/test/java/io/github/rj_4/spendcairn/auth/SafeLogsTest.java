@@ -331,6 +331,49 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the parameters of the list and what it shows: a list that succeeds, with its cursor, and
+     * each parameter refused.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutTheExpenseListIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        // Dates and amounts that nothing else would write.
+        for (String value : List.of("1954-03-02", "1954-03-01", "1954-03-03", "9876543.21")) {
+            secret(value);
+        }
+        for (int number = 0; number < 31; number++) {
+            assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of(
+                    "id", UUID.randomUUID().toString(), "date", "1954-03-02", "description", plant("Listed" + number),
+                    "paymentMode", "UPI", "billAmount", "9876543.21", "category", "TAX_PAYMENTS")), authorization));
+        }
+        String period = EXPENSES + "?period=CUSTOM&from=1954-03-01&to=1954-03-03&category=TAX_PAYMENTS";
+
+        HttpResponse<String> first = LocalHttp.get(port, period, authorization);
+        assertStatus(200, first);
+        String cursor = objectMapper.readTree(first.body()).get("nextCursor").asString();
+        secret(cursor);
+        assertStatus(200, LocalHttp.get(port, period + "&cursor=" + cursor, authorization));
+
+        for (String query : List.of("period=" + plant("Period"), "period=CUSTOM&from=" + plant("From") + "&to="
+                + plant("To"), "from=" + plant("FromAlone"), "category=" + plant("Category"),
+                "cursor=" + plant("Cursor"), "period=TODAY&period=" + plant("Repeated"),
+                plant("ParameterName") + "=" + plant("ParameterValue") + "&period=" + plant("Beside"))) {
+            assertStatus(400, LocalHttp.get(port, EXPENSES + "?" + query, authorization));
+        }
+        // Java's client sends no broken percent-code, so this one is written by hand.
+        refusedByTomcat("GET " + EXPENSES + "?cursor=" + plant("Broken") + "%zz HTTP/1.1\r\nHost: localhost\r\n"
+                + "X-App-Version: 0.1.0\r\nAuthorization: " + authorization + "\r\n");
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/expenses status=200")
+                .contains("method=GET route=/api/v1/expenses status=400");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.

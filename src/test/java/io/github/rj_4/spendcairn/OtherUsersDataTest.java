@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Another user's data is answered exactly as data that does not exist, on every endpoint (SEC-1). The
@@ -51,7 +52,8 @@ class OtherUsersDataTest {
 
     /**
      * The endpoints that act only on what is the caller's own, or on nothing of a user. Adding an expense
-     * takes an ID in its body and answers 409 to a taken one, which {@code ExpenseRetryTest} checks.
+     * takes an ID in its body and answers 409 to a taken one, which {@code ExpenseRetryTest} checks. The
+     * list takes no ID of user data, and a test below checks that it shows none of another user's.
      */
     private static final Set<String> WITHOUT_ID = Set.of(
             "POST /api/v1/auth/nonce",
@@ -60,6 +62,7 @@ class OtherUsersDataTest {
             "GET /api/v1/me",
             "GET /api/v1/notice",
             "POST /api/v1/me/notice-acceptance",
+            "GET /api/v1/expenses",
             "POST /api/v1/expenses");
 
     @LocalServerPort
@@ -153,6 +156,37 @@ class OtherUsersDataTest {
 
         assertThat(answer(endpoint, othersId, WITH_ID.get(endpoint).getFirst(), ownerAuthorization))
                 .startsWith("2");
+    }
+
+    /**
+     * The list of a user holds none of another user's expenses, and its totals count none of them, also
+     * with a filter and with the cursor of the other user's list (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1TheListShowsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // More than a page, so that the owner's list has a cursor. They are dated 15 January 2026.
+        for (int expense = 0; expense < 31; expense++) {
+            testData.createExpense(owner);
+        }
+        String period = "/api/v1/expenses?period=CUSTOM&from=2026-01-01&to=2026-01-31";
+        String ownersList = LocalHttp.get(port, period, ownerAuthorization).body();
+        assertThat(ownersList).contains("\"totalPaidAmount\":\"15500.00\"");
+        String cursor = new ObjectMapper().readTree(ownersList).get("nextCursor").asString();
+
+        for (String path : List.of(period, period + "&category=OTHER", period + "&cursor=" + cursor)) {
+            HttpResponse<String> list = LocalHttp.get(port, path, otherAuthorization);
+
+            assertThat(list.statusCode()).as(path).isEqualTo(200);
+            assertThat(list.body()).as(path).contains("\"expenses\":[]", "\"nextCursor\":null",
+                    "\"myExpenseAmount\":\"0.00\"", "\"totalPaidAmount\":\"0.00\"",
+                    "\"pendingBackAmount\":\"0.00\"");
+        }
     }
 
     /**

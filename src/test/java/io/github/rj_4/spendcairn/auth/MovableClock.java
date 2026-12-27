@@ -25,6 +25,17 @@ public final class MovableClock extends Clock {
     }
 
     /**
+     * Sets the clock to a time.
+     *
+     * @param time the time it then tells
+     *
+     * Throws no exceptions.
+     */
+    public void moveTo(Instant time) {
+        now = time;
+    }
+
+    /**
      * Puts the clock back to where it started.
      *
      * Throws no exceptions.

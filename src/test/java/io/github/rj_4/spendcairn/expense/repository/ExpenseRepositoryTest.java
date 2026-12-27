@@ -8,12 +8,15 @@ import io.github.rj_4.spendcairn.expense.model.Category;
 import io.github.rj_4.spendcairn.expense.model.CategorySource;
 import io.github.rj_4.spendcairn.expense.model.PaymentMode;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -60,6 +63,9 @@ class ExpenseRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             assertThat(expenseRepository.findByIdAndUserId(id, other)).as("find").isEmpty();
+            assertThat(expenseRepository.findPage(other, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
+                    EnumSet.allOf(Category.class), LocalDate.of(2027, 1, 1), Instant.EPOCH, new UUID(0, 0),
+                    Limit.of(10))).as("list").isEmpty();
             assertThat(expenseRepository.updateIfVersion(id, other, 0, LocalDate.of(2026, 1, 1), "Changed", null,
                     PaymentMode.CASH, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null)).as("edit").isZero();
             assertThat(expenseRepository.updateCategory(id, other, Category.DINING, CategorySource.USER))

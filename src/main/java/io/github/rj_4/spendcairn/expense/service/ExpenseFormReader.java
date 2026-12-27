@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
+import io.github.rj_4.spendcairn.common.ClockConfig;
 import io.github.rj_4.spendcairn.expense.model.Category;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
@@ -13,7 +14,6 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,9 +29,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ExpenseFormReader {
-
-    /** Where "today" is read, whatever the phone's settings (spec section 3.3). */
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     private static final LocalDate EARLIEST_DATE = LocalDate.of(1900, 1, 1);
 
@@ -245,7 +242,7 @@ class ExpenseFormReader {
         LocalDate date = value instanceof String text && DATE_FORM.matcher(text).matches() ? calendarDate(text) : null;
         if (date == null) {
             errors.put("date", "Must be a date as yyyy-MM-dd.");
-        } else if (date.isAfter(LocalDate.ofInstant(clock.instant(), INDIA))) {
+        } else if (date.isAfter(ClockConfig.todayInIndia(clock))) {
             errors.put("date", "Must not be after today.");
         } else if (date.isBefore(EARLIEST_DATE)) {
             errors.put("date", "Must not be before 1900-01-01.");
