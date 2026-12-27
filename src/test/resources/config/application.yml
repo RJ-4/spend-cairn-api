@@ -2,8 +2,12 @@
 # values here win.
 
 # Tests use their own database, so that they never touch the one you run the backend with.
+# They connect with the same two kinds of account as the backend, so that row-level security applies.
 spring:
   datasource:
     url: ${SPENDCAIRN_TEST_DB_URL:jdbc:postgresql://localhost:5432/spendcairn_test}
-    username: ${SPENDCAIRN_TEST_DB_USER:sc_owner}
+    username: ${SPENDCAIRN_TEST_DB_USER:sc_app}
     password: ${SPENDCAIRN_TEST_DB_PASSWORD:}
+  flyway:
+    user: ${SPENDCAIRN_TEST_DB_OWNER_USER:sc_owner}
+    password: ${SPENDCAIRN_TEST_DB_OWNER_PASSWORD:}

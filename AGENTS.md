@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-api`, the backend of Spen
 
 ## Status and layout
 
-A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/health`. No features yet. Spring Security is not added until the login step. The modules in section 2.3 of the design do not exist yet.
+It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. No features yet. Spring Security is not added until the login step. Of the modules in section 2.3 of the design, only `common` exists.
 
 | Path | Contents |
 |---|---|
@@ -14,6 +14,7 @@ A skeleton: it starts, runs the Flyway migrations and serves `GET /actuator/heal
 | `gradle.lockfile` | The exact version of every library. Written by Gradle, not by hand. |
 | `Dockerfile`, `.dockerignore` | The server image. CI builds, starts and scans it. Docker is not needed on the PC. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
+| `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
 | `src/main/resources/application-local.yml` | Database connection for this PC, read with the `local` profile. Ignored by Git; never open it (`../AGENTS.md`). `application-local.example.yml` beside it lists its keys. |
@@ -40,6 +41,7 @@ PowerShell. In a POSIX shell, use `./gradlew`. The database setup and all enviro
 Sections 3 to 8 of the design explain these.
 
 - **Layers:** controller, service, repository, inside each module from section 2.3 of the design. A controller has no rules and never calls a repository. A module uses another one through its public service, never through its repository.
+- **Amount columns:** `numeric` without a scale, so that a third decimal is refused and not rounded. A new amount column needs the same two-decimal check. The stored scale varies (`500` or `500.00`), so compare by value.
 - **One formula:** "my expense" and "pending back" are generated columns in PostgreSQL. Do not calculate them anywhere else.
 - **One place for totals:** only `ReportingService` adds up expenses.
 - **Two layers of data separation:** every expense query includes the user ID from the session, and row-level security is on. Keep both.
@@ -50,7 +52,8 @@ Sections 3 to 8 of the design explain these.
 - **API changes:** add fields, but do not rename or remove them while an older app version is allowed.
 - **AI:** redact text before it leaves the backend. Saving an expense never depends on the AI. AI tools can create drafts but never save.
 - **Health:** the only actuator endpoint, with no details. It answers 503 `DOWN` when the database cannot be reached. It must answer well within the 5 seconds the Android app waits, or the app reports an unreachable server, so keep the connection timeouts below that.
-- **Database account:** the backend connects as `sc_owner`, which owns the databases and runs the migrations. `sc_app` (design 3.1) does not exist yet.
+- **Database accounts:** the backend connects as `sc_app`, and the migrations run as `sc_owner`, which owns the tables (design 3.1). Row-level security does not apply to the owner, so never connect the backend as `sc_owner`. No migration can create `sc_app`, and each migration that adds a table must grant `sc_app` its rights.
+- **User data:** run every query on `expense` inside `UserTransaction.execute`. Outside it no rows are visible and none can be written. Do not call it inside another transaction, which it refuses.
 - **Flyway on PostgreSQL 19:** Flyway 12.11.0 works, but warns that it is verified only up to 18. Do not hide the warning. When Flyway or PostgreSQL changes, run the tests and check it again.
 - **Server image:** `.dockerignore` lets in only the files it names, so that local secret files stay out. Add a new file that the build needs, or the image job fails.
 - **Releases:** `release.yml` stores the image that `ci.yml` built and checked, so never build a second one for it. Keep `--provenance=false`, or ECR may count extra entries among the images it keeps. `.github/scripts/` is the same in `spend-cairn-ai`: change both.
@@ -59,9 +62,11 @@ Sections 3 to 8 of the design explain these.
 
 ## Testing
 
-- Tests need a running PostgreSQL 19 with the test database. Its password comes from `SPENDCAIRN_TEST_DB_PASSWORD`, or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
+- Tests need a running PostgreSQL 19 with the test database and the roles `sc_owner` and `sc_app`. The passwords come from `SPENDCAIRN_TEST_DB_PASSWORD` (`sc_app`) and `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` (`sc_owner`), or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
 - A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it.
+- `TestData` creates made-up users and expenses as `sc_app`, and `assertRejectedBy` checks which constraint refused a statement. Call `deleteUsers()` after each test, or the rows stay in the database.
+- The tests connect as `sc_app`, which cannot read `flyway_schema_history` or change tables. A test that needs the owner's rights uses the data source of the autowired `Flyway` bean: `flyway.getConfiguration().getDataSource()`.
 - To test a database that has gone away, start with `spring.datasource.hikari.initialization-fail-timeout=-1`, as in `DatabaseDownTest`. Otherwise the pool fails at once and the test cannot catch a slow answer.
 - Test money rules through the API against a real PostgreSQL 19, not an in-memory database. The cases are in section 3.2 of the specification.
 - Tests that use the real PostgreSQL count towards the 80% coverage. Do not replace them with mocks to reach it.

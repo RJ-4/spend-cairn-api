@@ -1,0 +1,128 @@
+package io.github.rj_4.spendcairn;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Creates made-up users and expenses in the test database, and removes them again. Each test calls
+ * {@link #deleteUsers()} when it ends, so that no rows stay behind.
+ */
+public final class TestData {
+
+    private final JdbcTemplate jdbc;
+    private final UserTransaction userTransaction;
+    private final List<UUID> users = new ArrayList<>();
+
+    /**
+     * Prepares a helper that works with the application's own database account.
+     *
+     * @param jdbc            runs the statements as that account
+     * @param userTransaction sets the user for the statements that row security protects
+     *
+     * Throws no exceptions.
+     */
+    public TestData(JdbcTemplate jdbc, UserTransaction userTransaction) {
+        this.jdbc = jdbc;
+        this.userTransaction = userTransaction;
+    }
+
+    /**
+     * Adds a user with a random ID.
+     *
+     * @return the ID of the new user
+     * @throws org.springframework.dao.DataAccessException if the row cannot be added
+     */
+    public UUID createUser() {
+        UUID userId = UUID.randomUUID();
+        jdbc.update("INSERT INTO app_user (id, display_name) VALUES (?, ?)", userId, "Test user");
+        users.add(userId);
+        return userId;
+    }
+
+    /**
+     * Adds an ordinary expense of 500 rupees, paid in full, for a user.
+     *
+     * @param userId             the user who owns the expense
+     * @return the ID of the new expense
+     * @throws org.springframework.dao.DataAccessException if the row cannot be added
+     */
+    public UUID createExpense(UUID userId) {
+        return createExpense(userId, "500", "500", "0", null);
+    }
+
+    /**
+     * Adds an expense with the given amounts for a user, in a transaction of that user.
+     *
+     * @param userId             the user who owns the expense
+     * @param billAmount         the bill amount, as a decimal such as "500.50"
+     * @param paidAmount         the amount paid
+     * @param expectedBackAmount the amount expected back
+     * @param repaymentStatus    the repayment status code, or null for none
+     * @return the ID of the new expense
+     * @throws org.springframework.dao.DataAccessException if the database refuses the row
+     */
+    public UUID createExpense(
+            UUID userId, String billAmount, String paidAmount, String expectedBackAmount, String repaymentStatus) {
+        UUID expenseId = UUID.randomUUID();
+        userTransaction.execute(userId, () ->
+                insertExpense(expenseId, userId, billAmount, paidAmount, expectedBackAmount, repaymentStatus));
+        return expenseId;
+    }
+
+    /**
+     * Inserts an expense in whatever transaction is running, without setting a user. The category is
+     * left out, so that the database gives its default.
+     *
+     * @param expenseId          the ID of the expense
+     * @param userId             the user written into the row
+     * @param billAmount         the bill amount, as a decimal such as "500.50"
+     * @param paidAmount         the amount paid
+     * @param expectedBackAmount the amount expected back
+     * @param repaymentStatus    the repayment status code, or null for none
+     * @return the number of rows added
+     * @throws org.springframework.dao.DataAccessException if the database refuses the row
+     */
+    public int insertExpense(UUID expenseId, UUID userId, String billAmount, String paidAmount,
+            String expectedBackAmount, String repaymentStatus) {
+        return jdbc.update("""
+                INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
+                                     paid_amount, expected_back_amount, repayment_status, category_source)
+                VALUES (?, ?, ?, 'Test expense', 'UPI', ?, ?, ?, ?, 'DEFAULT')
+                """,
+                expenseId, userId, LocalDate.of(2026, 1, 15), new BigDecimal(billAmount), new BigDecimal(paidAmount),
+                new BigDecimal(expectedBackAmount), repaymentStatus);
+    }
+
+    /**
+     * Removes the users this helper created. Their logins, sessions and expenses go with them.
+     *
+     * @throws org.springframework.dao.DataAccessException if a row cannot be removed
+     */
+    public void deleteUsers() {
+        users.forEach(userId -> jdbc.update("DELETE FROM app_user WHERE id = ?", userId));
+        users.clear();
+    }
+
+    /**
+     * Checks that a statement is refused by the constraint with the given name.
+     *
+     * @param constraint the name of the constraint
+     * @param statement  runs the statement
+     * @throws AssertionError if the statement succeeds, or fails for another reason
+     */
+    public static void assertRejectedBy(String constraint, ThrowingCallable statement) {
+        assertThatThrownBy(statement)
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause()
+                .hasMessageContaining(constraint);
+    }
+}

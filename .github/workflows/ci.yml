@@ -38,12 +38,14 @@ jobs:
         with:
           persist-credentials: false
 
-      # The same account and database as on a developer's PC (README). The account is not a
+      # The same accounts and database as on a developer's PC (README). Neither account is a
       # superuser, because a superuser would pass tests that row-level security should fail.
+      # sc_owner runs the migrations, which give sc_app its rights, so both must exist first.
       - name: Create the test database
         run: >
           psql -h localhost -U postgres -v ON_ERROR_STOP=1
           -c "CREATE ROLE sc_owner LOGIN"
+          -c "CREATE ROLE sc_app LOGIN"
           -c "CREATE DATABASE spendcairn_test OWNER sc_owner"
 
       - name: Install Java
@@ -119,10 +121,12 @@ jobs:
       - name: Build the image
         run: docker build --provenance=false --tag spend-cairn-api:ci .
 
+      # The same two accounts as in the test job.
       - name: Create the database
         run: >
           psql -h localhost -U postgres -v ON_ERROR_STOP=1
           -c "CREATE ROLE sc_owner LOGIN"
+          -c "CREATE ROLE sc_app LOGIN"
           -c "CREATE DATABASE spendcairn OWNER sc_owner"
 
       # Healthy means that it started, ran the migrations and reaches the database. It must

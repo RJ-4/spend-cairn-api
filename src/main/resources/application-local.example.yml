@@ -4,7 +4,14 @@
 # Use only these names. Spring settings such as spring.datasource.url would also override the
 # test settings, and the tests would then run against your development database.
 SPENDCAIRN_DB_URL: jdbc:postgresql://localhost:5432/spendcairn
-SPENDCAIRN_DB_USER: sc_owner
+# The backend and the tests connect as sc_app. Migrations run as sc_owner.
+SPENDCAIRN_DB_USER: sc_app
 # Keep the single quotes. Write a ' inside a password as ''.
+# The password of sc_app.
 SPENDCAIRN_DB_PASSWORD: ''
+# The password of sc_owner.
+SPENDCAIRN_DB_OWNER_PASSWORD: ''
+# The password of sc_app.
 SPENDCAIRN_TEST_DB_PASSWORD: ''
+# The password of sc_owner.
+SPENDCAIRN_TEST_DB_OWNER_PASSWORD: ''
