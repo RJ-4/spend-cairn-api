@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add an expense; listing, viewing, editing, deleting and totals do not exist yet. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense; listing and totals do not exist yet. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -130,6 +130,18 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/expenses -Heade
 ```
 
 It answers 201 with the stored expense. The same request again answers 200 with the same expense.
+
+`GET`, `PATCH` and `DELETE /api/v1/expenses/{id}` view, edit and delete it. An edit sends the `version` it started from and only the changed fields:
+
+```powershell
+$id = ($body | ConvertFrom-Json).id
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers
+$changes = @{ version = 0; description = "Changed expense" } | ConvertTo-Json
+Invoke-RestMethod -Method Patch -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers -ContentType "application/json" -Body $changes
+Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers
+```
+
+The edit answers with the expense at version 1. The same edit again answers 409 `EXPENSE_CHANGED`. The deletion answers 204 and is for good.
 
 Stop the backend with Ctrl+C.
 

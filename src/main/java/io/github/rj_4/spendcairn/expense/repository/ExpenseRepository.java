@@ -1,6 +1,10 @@
 package io.github.rj_4.spendcairn.expense.repository;
 
+import io.github.rj_4.spendcairn.expense.model.Category;
+import io.github.rj_4.spendcairn.expense.model.CategorySource;
 import io.github.rj_4.spendcairn.expense.model.Expense;
+import io.github.rj_4.spendcairn.expense.model.PaymentMode;
+import io.github.rj_4.spendcairn.expense.model.RepaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -58,4 +62,68 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
     int insertIfAbsent(UUID id, UUID userId, LocalDate expenseDate, String description, String notes,
             String paymentMode, BigDecimal billAmount, BigDecimal paidAmount, BigDecimal expectedBackAmount,
             String repaymentStatus, String category, String categorySource);
+
+    /**
+     * Writes an edit of an expense of a user, if it still has the version that the edit started from
+     * (EXP-7): the version goes up by 1 and the time of the change is set. If another transaction is
+     * changing the row, it waits for that one to end and then compares the version it left. It does not
+     * write the category, which the AI may have filled in meanwhile without raising the version.
+     *
+     * @param id                 the ID of the expense
+     * @param userId             the user of the session
+     * @param version            the version the edit started from
+     * @param expenseDate        the expense date
+     * @param description        what the money was for
+     * @param notes              further text, or null
+     * @param paymentMode        how it was paid
+     * @param billAmount         the amount of the bill
+     * @param paidAmount         the amount paid
+     * @param expectedBackAmount the amount expected back
+     * @param repaymentStatus    where that amount stands, or null
+     * @return 1 if the expense was changed, 0 if the user has none with this ID and version
+     * @throws org.springframework.dao.DataAccessException if the database refuses the values or cannot be
+     *                                                     written
+     */
+    // Cleared, so that a read afterwards gives the row as it is now and not as it was read before.
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Expense e
+            set e.expenseDate = :expenseDate, e.description = :description, e.notes = :notes,
+                e.paymentMode = :paymentMode, e.billAmount = :billAmount, e.paidAmount = :paidAmount,
+                e.expectedBackAmount = :expectedBackAmount, e.repaymentStatus = :repaymentStatus,
+                e.version = e.version + 1, e.updatedAt = instant
+            where e.id = :id and e.userId = :userId and e.version = :version
+            """)
+    int updateIfVersion(UUID id, UUID userId, int version, LocalDate expenseDate, String description, String notes,
+            PaymentMode paymentMode, BigDecimal billAmount, BigDecimal paidAmount, BigDecimal expectedBackAmount,
+            RepaymentStatus repaymentStatus);
+
+    /**
+     * Writes the category of an expense of a user and who chose it. It leaves the version as it is.
+     *
+     * @param id             the ID of the expense
+     * @param userId         the user of the session
+     * @param category       the category
+     * @param categorySource who chose it
+     * @return 1 if the expense was changed, 0 if the user has none with this ID
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Expense e set e.category = :category, e.categorySource = :categorySource
+            where e.id = :id and e.userId = :userId
+            """)
+    int updateCategory(UUID id, UUID userId, Category category, CategorySource categorySource);
+
+    /**
+     * Removes an expense of a user for good (EXP-8).
+     *
+     * @param id     the ID of the expense
+     * @param userId the user of the session
+     * @return 1 if the expense was removed, 0 if the user has none with this ID
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    @Modifying
+    @Query("delete from Expense e where e.id = :id and e.userId = :userId")
+    int deleteByIdAndUserId(UUID id, UUID userId);
 }

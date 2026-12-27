@@ -271,6 +271,66 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the values of expenses that are viewed, edited and deleted: stored and new ones, an edit that
+     * is taken and ones that are refused, another user's requests, and text in place of an ID or a version.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutViewingEditingAndDeletingIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        String other = acceptedUser();
+        String id = UUID.randomUUID().toString();
+        secret(id);
+        // Amounts and dates that nothing else would write.
+        for (String value : List.of("1976-05-04", "1965-04-03", "8765432.19", "7654320.18", "6543219.87")) {
+            secret(value);
+        }
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of("id", id,
+                "date", "1976-05-04", "description", plant("Stored"), "notes", plant("StoredNotes"),
+                "paymentMode", "UPI", "billAmount", "8765432.19")), authorization));
+        String expense = EXPENSES + "/" + id;
+        String edit = objectMapper.writeValueAsString(Map.of("version", 0, "date", "1965-04-03",
+                "description", plant("Edited"), "notes", plant("EditedNotes"), "billAmount", "7654320.18",
+                "paidAmount", "6543219.87", "category", "INSURANCE"));
+
+        assertStatus(200, LocalHttp.get(port, expense, authorization));
+        assertStatus(404, LocalHttp.get(port, expense, other));
+        assertStatus(404, LocalHttp.patch(port, expense, edit, other));
+        assertStatus(404, LocalHttp.send(port, "DELETE", expense, other));
+        assertStatus(200, LocalHttp.patch(port, expense, edit, authorization));
+        // The same edit again is now outdated.
+        assertStatus(409, LocalHttp.patch(port, expense, edit, authorization));
+
+        Map<String, String> refused = new LinkedHashMap<>();
+        for (String field : List.of("date", "description", "notes", "paymentMode", "billAmount", "paidAmount",
+                "expectedBackAmount", "repaymentStatus", "category")) {
+            refused.put(field, plant("Edit" + field)
+                    + (field.equals("description") || field.equals("notes") ? "\u0000" : ""));
+        }
+        String refusedFields = objectMapper.writeValueAsString(refused);
+        assertStatus(400, LocalHttp.patch(port, expense,
+                "{\"version\": 1, " + refusedFields.substring(1), authorization));
+        assertStatus(400, LocalHttp.patch(port, expense,
+                "{\"version\": \"" + plant("EditVersion") + "\"}", authorization));
+        assertStatus(400, LocalHttp.patch(port, expense, "{\"notes\": \"" + plant("BadEdit"), authorization));
+        assertStatus(404, LocalHttp.get(port, EXPENSES + "/" + plant("Id"), authorization));
+        assertStatus(404, LocalHttp.send(port, "DELETE", EXPENSES + "/" + plant("DeletedId"), authorization));
+        assertStatus(204, LocalHttp.send(port, "DELETE", expense, authorization));
+        assertStatus(404, LocalHttp.get(port, expense, authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/expenses/{id} status=200")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=200")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=409")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=400")
+                .contains("method=DELETE route=/api/v1/expenses/{id} status=204")
+                .contains("method=GET route=/api/v1/expenses/{id} status=404");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.

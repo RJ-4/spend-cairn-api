@@ -8,13 +8,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * A row of {@code expense}, as it is read. Only the columns that the code uses are mapped. A new row is
- * written by {@code ExpenseRepository.insertIfAbsent}, and the database fills the version and the two
- * calculated amounts (MON-5, MON-6), so read the row again to get them.
+ * A row of {@code expense}, as it is read. Only the columns that the code uses are mapped. Rows are
+ * written only by the queries of {@code ExpenseRepository}, never by changing this object. The database
+ * works out the version of a new row and the two calculated amounts (MON-5, MON-6), so read the row
+ * again to get them.
  */
 @Entity
 @Table(name = "expense")
@@ -49,9 +51,13 @@ public class Expense extends AssignedIdEntity<UUID> {
     @Enumerated(EnumType.STRING)
     private CategorySource categorySource;
 
-    // The database gives a new row 0.
+    // The database gives a new row 0. Only the edit's query raises it.
     @Column(insertable = false, updatable = false)
     private int version;
+
+    // The database sets it for a new row. No getter: only the edit's query writes it.
+    @Column(insertable = false, updatable = false)
+    private Instant updatedAt;
 
     // A generated column: the formula exists only in the database.
     @Column(insertable = false, updatable = false)

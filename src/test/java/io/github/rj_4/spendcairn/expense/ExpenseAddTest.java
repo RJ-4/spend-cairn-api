@@ -439,16 +439,4 @@ class ExpenseAddTest extends ExpenseApiTestBase {
         assertThat(body(status, response).get("code").asString()).isEqualTo(code);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
     }
-
-    /**
-     * Reads the category of a stored expense and who chose it.
-     *
-     * @param id the ID of the expense of the test's user
-     * @return both codes, with a slash between
-     * @throws org.springframework.dao.DataAccessException if there is no such expense
-     */
-    private String category(Object id) {
-        return userTransaction.execute(userId, () -> jdbcTemplate.queryForObject(
-                "SELECT category || '/' || category_source FROM expense WHERE id = ?::uuid", String.class, id));
-    }
 }
