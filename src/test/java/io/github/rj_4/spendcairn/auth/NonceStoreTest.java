@@ -2,11 +2,7 @@ package io.github.rj_4.spendcairn.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
 /** The one-time values of logins, with a clock that the test moves. */
@@ -75,58 +71,5 @@ class NonceStoreTest {
         assertThat(nonces.consume(oldest)).isFalse();
         assertThat(nonces.consume(secondOldest)).isTrue();
         assertThat(nonces.consume(newest)).isTrue();
-    }
-
-    /** A clock that stands still until the test moves it. */
-    private static final class MovableClock extends Clock {
-
-        private Instant now = Instant.parse("2026-01-15T10:00:00Z");
-
-        /**
-         * Moves the clock forward.
-         *
-         * @param time how far
-         * @throws ArithmeticException if the result is out of range
-         */
-        void move(Duration time) {
-            now = now.plus(time);
-        }
-
-        /**
-         * Tells the time of the test.
-         *
-         * @return the time
-         *
-         * Throws no exceptions.
-         */
-        @Override
-        public Instant instant() {
-            return now;
-        }
-
-        /**
-         * Tells the zone of this clock.
-         *
-         * @return UTC
-         *
-         * Throws no exceptions.
-         */
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        /**
-         * Is not needed by these tests.
-         *
-         * @param zone ignored
-         * @return this clock
-         *
-         * Throws no exceptions.
-         */
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
     }
 }

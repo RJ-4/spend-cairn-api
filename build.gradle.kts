@@ -32,9 +32,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    // Refuses every request without a session, except the few that auth/SecurityConfig names.
+    implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
-    // Checks Google's signed ID tokens. Only this part of Spring Security, so that no request
-    // is filtered by it.
+    // Checks Google's signed ID tokens.
     implementation("org.springframework.security:spring-security-oauth2-jose")
 
     // Flyway needs a separate module for PostgreSQL.

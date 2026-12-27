@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-api`, the backend of Spen
 
 ## Status and layout
 
-It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The only feature is the Google login, which creates the account but no session yet. Of Spring Security only the JWT support is used, so no filter checks a request. Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
+It starts, runs the Flyway migrations and serves `GET /actuator/health`. The database has the tables for users, logins, sessions and expenses, with row-level security on `expense`. The features are the Google login, sessions, logout and `GET /api/v1/me`. Spring Security refuses every request without a session, except those named in `auth/SecurityConfig`. Of the modules in section 2.3 of the design, `auth`, `user` and `common` exist.
 
 | Path | Contents |
 |---|---|
@@ -15,8 +15,8 @@ It starts, runs the Flyway migrations and serves `GET /actuator/health`. The dat
 | `Dockerfile`, `.dockerignore` | The server image. CI builds, starts and scans it. Docker is not needed on the PC. |
 | `src/main/java/io/github/rj_4/spendcairn/` | The application |
 | `src/main/java/io/github/rj_4/spendcairn/common/` | Code that the modules share. `UserTransaction` runs database work for one user. `ApiException` refuses a request, and `ApiErrorHandler` gives every error its format. |
-| `src/main/java/io/github/rj_4/spendcairn/auth/` | Google login: the endpoints, the one-time values, and the check of Google's ID token |
-| `src/main/java/io/github/rj_4/spendcairn/user/` | Accounts and their logins. Other modules use `AccountService`. |
+| `src/main/java/io/github/rj_4/spendcairn/auth/` | Google login and sessions: the endpoints, the one-time values, the check of Google's ID token, the session tokens, and the security rules of every request |
+| `src/main/java/io/github/rj_4/spendcairn/user/` | Accounts and their logins, and `/api/v1/me`. Other modules use `AccountService`. |
 | `src/main/resources/application.yml` | All settings. YAML only, not `.properties` files. Database settings come from environment variables. |
 | `src/main/resources/db/migration/` | Flyway migrations, named `V<number>__<name>.sql` |
 | `src/main/resources/application-local.yml` | Database connection for this PC, read with the `local` profile. Ignored by Git; never open it (`../AGENTS.md`). `application-local.example.yml` beside it lists its keys. |
@@ -48,6 +48,9 @@ Sections 3 to 8 of the design explain these.
 - **One place for totals:** only `ReportingService` adds up expenses.
 - **Two layers of data separation:** every expense query includes the user ID from the session, and row-level security is on. Keep both.
 - **Not found:** another user's expense gives the same 404 as one that does not exist (SEC-1).
+- **Sessions:** a new endpoint needs a session by itself. Add a path to the open ones in `SecurityConfig` only if the design says it works without login. A controller gets the user's ID with `@AuthenticationPrincipal UUID userId`, never from the request.
+- **401 means "log in again":** the app deletes its token on it, so never answer 401 for a failure of the server.
+- **Filters:** make one with `new` in `SecurityConfig`, not as a bean, which Spring Boot would also run outside Spring Security.
 - **SQL:** parameterized queries only.
 - **Errors:** refuse a request with `ApiException`, giving the code the app reads (design section 4). Its text is sent to the caller, so it holds no personal data.
 - **Unexpected errors:** `ApiErrorHandler` logs their types and stack frames without messages, because a database message can quote a row's values (SEC-6). Do not log such an exception itself.
@@ -68,7 +71,8 @@ Sections 3 to 8 of the design explain these.
 
 - Tests need a running PostgreSQL 19 with the test database and the roles `sc_owner` and `sc_app`. The passwords come from `SPENDCAIRN_TEST_DB_PASSWORD` (`sc_app`) and `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` (`sc_owner`), or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
-- A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it.
+- A test that starts the application gets the test database without any annotation. `LocalHttp` sends real HTTP requests to it, with an `Authorization` header if given.
+- `TestData.createSession` gives a user a token without a Google login. To move time, replace the `clock` bean with `auth/MovableClock` through `@TestBean`, as in `SessionTest`.
 - `auth/FakeGoogle` signs ID tokens with its own key pair and serves the public key on this PC. A login test points `spendcairn.auth.google-keys-url` at it with `@DynamicPropertySource`. The test settings give a client ID and allowed addresses of their own, and no test calls Google.
 - `TestData` creates made-up users and expenses as `sc_app`, and `assertRejectedBy` checks which constraint refused a statement. Call `deleteUsers()` after each test, or the rows stay in the database.
 - The tests connect as `sc_app`, which cannot read `flyway_schema_history` or change tables. A test that needs the owner's rights uses the data source of the autowired `Flyway` bean: `flyway.getConfiguration().getDataSource()`.

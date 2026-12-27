@@ -99,7 +99,7 @@ class GoogleLoginTest {
         HttpResponse<String> response = logIn(sign(claims(subject, ALLOWED, newNonce())));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEqualTo("{}");
+        assertThat(json.readTree(response.body()).get("token").asString()).hasSize(43);
         assertThat(jdbc.queryForMap("""
                 SELECT u.display_name, u.status, i.provider, i.email FROM app_user u
                 JOIN user_identity i ON i.user_id = u.id WHERE i.subject = ?""", subject))
@@ -375,13 +375,17 @@ class GoogleLoginTest {
     }
 
     /**
-     * Checks that the errors Spring MVC makes itself also carry a code.
+     * Checks that the errors Spring MVC makes itself also carry a code. An unknown path is found to be
+     * unknown only with a session.
      *
      * @throws Exception if a request fails
      */
     @Test
     void errorsOfSpringCarryACodeToo() throws Exception {
-        assertProblem(LocalHttp.get(port, "/api/v1/nothing"), 404, "NOT_FOUND");
+        String token = json.readTree(logIn(sign(claims(newSubject(), ALLOWED, newNonce()))).body())
+                .get("token").asString();
+
+        assertProblem(LocalHttp.get(port, "/api/v1/nothing", "Bearer " + token), 404, "NOT_FOUND");
         assertProblem(LocalHttp.get(port, "/api/v1/auth/nonce"), 405, "METHOD_NOT_ALLOWED");
     }
 

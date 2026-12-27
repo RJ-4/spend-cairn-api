@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +49,25 @@ public final class TestData {
         jdbc.update("INSERT INTO app_user (id, display_name) VALUES (?, ?)", userId, "Test user");
         users.add(userId);
         return userId;
+    }
+
+    /**
+     * Starts a session of a user that was used just now, as a login does.
+     *
+     * @param userId the user
+     * @return the token of the session
+     * @throws org.springframework.dao.DataAccessException if the row cannot be added
+     * @throws IllegalStateException                       if Java has no SHA-256
+     */
+    public String createSession(UUID userId) {
+        String token = "test-token-" + UUID.randomUUID();
+        try {
+            jdbc.update("INSERT INTO login_session (token_hash, user_id) VALUES (?, ?)",
+                    MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)), userId);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        return token;
     }
 
     /**
