@@ -1,10 +1,11 @@
 package io.github.rj_4.spendcairn.expense.controller;
 
-import io.github.rj_4.spendcairn.expense.dto.ExpenseEditForm;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseListRequest;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseListResponse;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.mapper.ExpenseResponseMapper;
 import io.github.rj_4.spendcairn.expense.model.AddedExpense;
 import io.github.rj_4.spendcairn.expense.service.ExpenseListService;
 import io.github.rj_4.spendcairn.expense.service.ExpenseService;
@@ -66,16 +67,16 @@ class ExpenseController {
     /**
      * {@code POST /api/v1/expenses}: adds an expense of the user of the session.
      *
-     * @param userId the user of the session
-     * @param form   the expense
+     * @param userId  the user of the session
+     * @param request the expense
      * @return the stored expense, with 201 if this request stored it and 200 if it repeated an earlier
      *         one (EXP-10)
      * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#add} says
      * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
      */
     @PostMapping
-    ResponseEntity<ExpenseResponse> add(@AuthenticationPrincipal UUID userId, @RequestBody ExpenseForm form) {
-        AddedExpense added = expenseService.add(userId, form);
+    ResponseEntity<ExpenseResponse> add(@AuthenticationPrincipal UUID userId, @RequestBody ExpenseAddRequest request) {
+        AddedExpense added = expenseService.add(userId, request);
         HttpStatus status = added.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(expenseResponseMapper.response(added.expense()));
     }
@@ -97,17 +98,17 @@ class ExpenseController {
     /**
      * {@code PATCH /api/v1/expenses/{id}}: edits an expense of the user of the session (EXP-6, EXP-7).
      *
-     * @param userId the user of the session
-     * @param id     the ID of the expense, as the address has it
-     * @param form   the version the edit started from and the changed fields
+     * @param userId  the user of the session
+     * @param id      the ID of the expense, as the address has it
+     * @param request the version the edit started from and the changed fields
      * @return the expense after the edit
      * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#edit} says
      * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
      */
     @PatchMapping("/{id}")
     ExpenseResponse edit(@AuthenticationPrincipal UUID userId, @PathVariable String id,
-            @RequestBody ExpenseEditForm form) {
-        return expenseResponseMapper.response(expenseService.edit(userId, id, form));
+            @RequestBody ExpenseEditRequest request) {
+        return expenseResponseMapper.response(expenseService.edit(userId, id, request));
     }
 
     /**

@@ -1,8 +1,8 @@
 package io.github.rj_4.spendcairn.auth.controller;
 
-import io.github.rj_4.spendcairn.auth.dto.GoogleLoginRequest;
-import io.github.rj_4.spendcairn.auth.dto.NonceResponse;
-import io.github.rj_4.spendcairn.auth.dto.SessionResponse;
+import io.github.rj_4.spendcairn.auth.dto.request.GoogleLoginRequest;
+import io.github.rj_4.spendcairn.auth.dto.response.NonceResponse;
+import io.github.rj_4.spendcairn.auth.dto.response.SessionResponse;
 import io.github.rj_4.spendcairn.auth.service.LoginService;
 import io.github.rj_4.spendcairn.auth.service.SessionService;
 import io.github.rj_4.spendcairn.common.ApiException;

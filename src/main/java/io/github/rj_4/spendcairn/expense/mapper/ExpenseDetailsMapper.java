@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.service;
+package io.github.rj_4.spendcairn.expense.mapper;
 
 import io.github.rj_4.spendcairn.expense.entity.Expense;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
@@ -8,7 +8,7 @@ import org.mapstruct.MappingConstants;
 
 /** Copies a stored expense into what the services of this module give. MapStruct writes the code. */
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
-interface ExpenseDetailsMapper {
+public interface ExpenseDetailsMapper {
 
     /**
      * Copies a stored expense.

@@ -1,7 +1,7 @@
 package io.github.rj_4.spendcairn.user.controller;
 
-import io.github.rj_4.spendcairn.user.dto.MeResponse;
-import io.github.rj_4.spendcairn.user.dto.NoticeAcceptanceRequest;
+import io.github.rj_4.spendcairn.user.dto.request.NoticeAcceptanceRequest;
+import io.github.rj_4.spendcairn.user.dto.response.MeResponse;
 import io.github.rj_4.spendcairn.user.model.Profile;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.util.UUID;

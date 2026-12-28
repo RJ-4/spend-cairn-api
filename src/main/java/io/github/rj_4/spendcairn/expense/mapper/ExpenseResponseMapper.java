@@ -1,8 +1,8 @@
-package io.github.rj_4.spendcairn.expense.controller;
+package io.github.rj_4.spendcairn.expense.mapper;
 
-import io.github.rj_4.spendcairn.expense.dto.ExpenseListResponse;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseResponse;
-import io.github.rj_4.spendcairn.expense.dto.TotalsResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.TotalsResponse;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
@@ -15,7 +15,7 @@ import org.mapstruct.MappingConstants;
  * every amount with {@link #text}.
  */
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
-interface ExpenseResponseMapper {
+public interface ExpenseResponseMapper {
 
     /**
      * Turns a stored expense into its answer.

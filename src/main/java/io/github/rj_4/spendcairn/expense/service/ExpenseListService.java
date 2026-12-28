@@ -2,9 +2,10 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
 import io.github.rj_4.spendcairn.expense.entity.Expense;
 import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.mapper.ExpenseDetailsMapper;
 import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;

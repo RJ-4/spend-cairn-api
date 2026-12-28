@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.dto;
+package io.github.rj_4.spendcairn.expense.dto.response;
 
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;

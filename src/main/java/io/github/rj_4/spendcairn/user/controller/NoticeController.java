@@ -1,6 +1,6 @@
 package io.github.rj_4.spendcairn.user.controller;
 
-import io.github.rj_4.spendcairn.user.dto.NoticeResponse;
+import io.github.rj_4.spendcairn.user.dto.response.NoticeResponse;
 import io.github.rj_4.spendcairn.user.model.PrivacyNotice;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import org.springframework.web.bind.annotation.GetMapping;

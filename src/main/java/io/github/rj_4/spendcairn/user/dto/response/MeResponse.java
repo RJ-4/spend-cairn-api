@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.user.dto;
+package io.github.rj_4.spendcairn.user.dto.response;
 
 /**
  * The user's own profile.

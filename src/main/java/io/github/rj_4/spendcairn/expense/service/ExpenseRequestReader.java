@@ -2,8 +2,8 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.ClockConfig;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseEditForm;
-import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * a sent value.
  */
 @Component
-class ExpenseFormReader {
+class ExpenseRequestReader {
 
     private static final LocalDate EARLIEST_DATE = LocalDate.of(1900, 1, 1);
 
@@ -58,21 +58,21 @@ class ExpenseFormReader {
      *
      * Throws no exceptions.
      */
-    ExpenseFormReader(Clock clock) {
+    ExpenseRequestReader(Clock clock) {
         this.clock = clock;
     }
 
     /**
      * Checks a sent expense, fills in the defaults and trims the description.
      *
-     * @param form what the caller sent
+     * @param request what the caller sent
      * @return the expense to store
      * @throws ApiException 400 {@code INVALID_EXPENSE} if any field is refused, with the property
      *                      {@code errors}: one message for each refused field, under its name in the
      *                      request
      */
-    NewExpense read(ExpenseForm form) {
-        return read(form, RepaymentStatus.PENDING);
+    NewExpense read(ExpenseAddRequest request) {
+        return read(request, RepaymentStatus.PENDING);
     }
 
     /**
@@ -84,10 +84,10 @@ class ExpenseFormReader {
      * @param stored  the expense as it is stored
      * @param changes what the caller sent
      * @return the values to store, with the category null if none was sent
-     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseForm)} says
+     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseAddRequest)} says
      */
-    NewExpense readEdit(ExpenseDetails stored, ExpenseEditForm changes) {
-        ExpenseForm after = new ExpenseForm(
+    NewExpense readEdit(ExpenseDetails stored, ExpenseEditRequest changes) {
+        ExpenseAddRequest after = new ExpenseAddRequest(
                 stored.id().toString(),
                 sentOr(changes.date(), stored.date().toString()),
                 sentOr(changes.description(), stored.description()),
@@ -135,32 +135,32 @@ class ExpenseFormReader {
     /**
      * Checks every field of an expense.
      *
-     * @param form         the values of all fields
+     * @param request      the values of all fields
      * @param statusIfNone the repayment status if none is given and an amount is expected back
      * @return the values to store
-     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseForm)} says
+     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link #read(ExpenseAddRequest)} says
      */
-    private NewExpense read(ExpenseForm form, RepaymentStatus statusIfNone) {
+    private NewExpense read(ExpenseAddRequest request, RepaymentStatus statusIfNone) {
         Map<String, String> errors = new LinkedHashMap<>();
-        UUID id = id(form.id(), errors);
-        LocalDate date = date(form.date(), errors);
-        String description = description(form.description(), errors);
-        String notes = notes(form.notes(), errors);
-        PaymentMode paymentMode = paymentMode(form.paymentMode(), errors);
+        UUID id = id(request.id(), errors);
+        LocalDate date = date(request.date(), errors);
+        String description = description(request.description(), errors);
+        String notes = notes(request.notes(), errors);
+        PaymentMode paymentMode = paymentMode(request.paymentMode(), errors);
 
         // An amount that is refused becomes null, and the checks that would need it are left out.
-        BigDecimal billAmount = billAmount(form.billAmount(), errors);
-        BigDecimal paidAmount = form.paidAmount() == null
+        BigDecimal billAmount = billAmount(request.billAmount(), errors);
+        BigDecimal paidAmount = request.paidAmount() == null
                 ? billAmount
-                : amountUpTo("paidAmount", form.paidAmount(), billAmount, "Must not be more than the bill amount.",
+                : amountUpTo("paidAmount", request.paidAmount(), billAmount, "Must not be more than the bill amount.",
                         errors);
-        BigDecimal expectedBackAmount = form.expectedBackAmount() == null
+        BigDecimal expectedBackAmount = request.expectedBackAmount() == null
                 ? BigDecimal.ZERO
-                : amountUpTo("expectedBackAmount", form.expectedBackAmount(), paidAmount,
+                : amountUpTo("expectedBackAmount", request.expectedBackAmount(), paidAmount,
                         "Must not be more than the amount paid.", errors);
         RepaymentStatus repaymentStatus =
-                repaymentStatus(form.repaymentStatus(), expectedBackAmount, statusIfNone, errors);
-        Category category = category(form.category(), errors);
+                repaymentStatus(request.repaymentStatus(), expectedBackAmount, statusIfNone, errors);
+        Category category = category(request.category(), errors);
 
         if (!errors.isEmpty()) {
             throw invalid(errors);
@@ -428,7 +428,7 @@ class ExpenseFormReader {
      * @param expectedBackAmount the amount expected back, or null if it was refused
      * @param statusIfNone       the status if none was sent and an amount is expected back: Pending for a
      *                           new expense, and the stored one for an edit
-     * @param errors             takes the message if the value is refused
+     * @param errors takes the message if the value is refused
      * @return the status that was sent, or else {@code statusIfNone} if an amount is expected back, or null
      *         if there is none
      *

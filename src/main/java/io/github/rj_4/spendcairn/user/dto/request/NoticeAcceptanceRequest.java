@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.user.dto;
+package io.github.rj_4.spendcairn.user.dto.request;
 
 /**
  * The request that accepts the privacy notice.

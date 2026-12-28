@@ -1,10 +1,10 @@
-package io.github.rj_4.spendcairn.expense.controller;
+package io.github.rj_4.spendcairn.expense.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.rj_4.spendcairn.expense.dto.ExpenseResponse;
-import io.github.rj_4.spendcairn.expense.dto.TotalsResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.TotalsResponse;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;

@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.dto;
+package io.github.rj_4.spendcairn.expense.dto.request;
 
 /**
  * An expense as a caller sent it, not checked yet. Every field takes any JSON value, because a field
@@ -16,6 +16,6 @@ package io.github.rj_4.spendcairn.expense.dto;
  * @param repaymentStatus    where that amount stands
  * @param category           the category
  */
-public record ExpenseForm(Object id, Object date, Object description, Object notes, Object paymentMode,
+public record ExpenseAddRequest(Object id, Object date, Object description, Object notes, Object paymentMode,
         Object billAmount, Object paidAmount, Object expectedBackAmount, Object repaymentStatus, Object category) {
 }

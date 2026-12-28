@@ -1,6 +1,6 @@
 package io.github.rj_4.spendcairn.expense.controller;
 
-import io.github.rj_4.spendcairn.expense.dto.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
 import java.util.List;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.MethodParameter;

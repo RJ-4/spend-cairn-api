@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.dto;
+package io.github.rj_4.spendcairn.expense.dto.request;
 
 import java.util.List;
 
