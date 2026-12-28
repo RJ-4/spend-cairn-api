@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.user.model;
+package io.github.rj_4.spendcairn.user.entity;
 
 import io.github.rj_4.spendcairn.common.AssignedIdEntity;
 import jakarta.persistence.Column;
@@ -6,28 +6,28 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** A way to log in to an account, a row of {@code user_identity}. */
 @Entity
 @Table(name = "user_identity")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserIdentity extends AssignedIdEntity<UserIdentityKey> {
 
+    /** The key of the login: the kind of login and the provider's ID of the user. */
+    @Getter
     @EmbeddedId
     private UserIdentityKey id;
 
+    /** The ID of the account that this login opens. */
+    @Getter
     // A login never moves to another account.
     @Column(updatable = false)
     private UUID userId;
 
     private String email;
-
-    /**
-     * For JPA, which fills the fields of a row that it reads.
-     *
-     * Throws no exceptions.
-     */
-    protected UserIdentity() {
-    }
 
     /**
      * Makes a new login of an account.
@@ -42,29 +42,6 @@ public class UserIdentity extends AssignedIdEntity<UserIdentityKey> {
         this.id = id;
         this.userId = userId;
         this.email = email;
-    }
-
-    /**
-     * Gives the key of the login.
-     *
-     * @return the kind of login and the provider's ID of the user
-     *
-     * Throws no exceptions.
-     */
-    @Override
-    public UserIdentityKey getId() {
-        return id;
-    }
-
-    /**
-     * Gives the account that this login opens.
-     *
-     * @return the ID of the account
-     *
-     * Throws no exceptions.
-     */
-    public UUID getUserId() {
-        return userId;
     }
 
     /**

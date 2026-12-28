@@ -1,12 +1,12 @@
 package io.github.rj_4.spendcairn.user.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
-import io.github.rj_4.spendcairn.user.model.AccountStatus;
-import io.github.rj_4.spendcairn.user.model.AppUser;
+import io.github.rj_4.spendcairn.user.entity.AppUser;
+import io.github.rj_4.spendcairn.user.entity.UserIdentity;
+import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
+import io.github.rj_4.spendcairn.user.enums.AccountStatus;
 import io.github.rj_4.spendcairn.user.model.PrivacyNotice;
 import io.github.rj_4.spendcairn.user.model.Profile;
-import io.github.rj_4.spendcairn.user.model.UserIdentity;
-import io.github.rj_4.spendcairn.user.model.UserIdentityKey;
 import io.github.rj_4.spendcairn.user.repository.AppUserRepository;
 import io.github.rj_4.spendcairn.user.repository.UserIdentityRepository;
 import java.time.Clock;

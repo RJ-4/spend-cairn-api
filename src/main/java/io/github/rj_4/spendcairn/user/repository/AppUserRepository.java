@@ -1,7 +1,7 @@
 package io.github.rj_4.spendcairn.user.repository;
 
-import io.github.rj_4.spendcairn.user.model.AccountStatus;
-import io.github.rj_4.spendcairn.user.model.AppUser;
+import io.github.rj_4.spendcairn.user.entity.AppUser;
+import io.github.rj_4.spendcairn.user.enums.AccountStatus;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;

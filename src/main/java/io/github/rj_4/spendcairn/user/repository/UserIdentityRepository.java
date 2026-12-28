@@ -1,7 +1,7 @@
 package io.github.rj_4.spendcairn.user.repository;
 
-import io.github.rj_4.spendcairn.user.model.UserIdentity;
-import io.github.rj_4.spendcairn.user.model.UserIdentityKey;
+import io.github.rj_4.spendcairn.user.entity.UserIdentity;
+import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Propagation;

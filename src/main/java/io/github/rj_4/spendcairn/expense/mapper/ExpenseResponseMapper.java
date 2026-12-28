@@ -1,0 +1,57 @@
+package io.github.rj_4.spendcairn.expense.mapper;
+
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.TotalsResponse;
+import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
+import io.github.rj_4.spendcairn.expense.model.ExpensePage;
+import io.github.rj_4.spendcairn.reporting.model.Totals;
+import java.math.BigDecimal;
+import org.mapstruct.Mapper;
+import org.mapstruct.MappingConstants;
+
+/**
+ * Turns what the services give into the answers of the API. MapStruct writes the code, and writes
+ * every amount with {@link #text}.
+ */
+@Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
+public interface ExpenseResponseMapper {
+
+    /**
+     * Turns a stored expense into its answer.
+     *
+     * @param expense the expense
+     * @return the answer
+     * @throws ArithmeticException if an amount has more than 2 decimals, which the database refuses
+     */
+    ExpenseResponse response(ExpenseDetails expense);
+
+    /**
+     * Turns the totals into their part of an answer.
+     *
+     * @param totals the totals
+     * @return the answer
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    TotalsResponse totals(Totals totals);
+
+    /**
+     * Turns a page of the list into its answer.
+     *
+     * @param page the page
+     * @return the answer
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    ExpenseListResponse list(ExpensePage page);
+
+    /**
+     * Writes an amount as text with exactly 2 decimals. It never rounds.
+     *
+     * @param amount the amount
+     * @return the text, such as {@code 500.00}
+     * @throws ArithmeticException if the amount has more than 2 decimals
+     */
+    default String text(BigDecimal amount) {
+        return amount.setScale(2).toPlainString();
+    }
+}

@@ -1,7 +1,7 @@
-package io.github.rj_4.spendcairn.reporting.service;
+package io.github.rj_4.spendcairn.reporting.enums;
 
 /** The periods of spec section 3.3. The names are the codes of the API. */
-enum Period {
+public enum Period {
 
     /** The current date. */
     TODAY,

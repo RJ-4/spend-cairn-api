@@ -1,5 +1,8 @@
 package io.github.rj_4.spendcairn.auth.controller;
 
+import io.github.rj_4.spendcairn.auth.dto.request.GoogleLoginRequest;
+import io.github.rj_4.spendcairn.auth.dto.response.NonceResponse;
+import io.github.rj_4.spendcairn.auth.dto.response.SessionResponse;
 import io.github.rj_4.spendcairn.auth.service.LoginService;
 import io.github.rj_4.spendcairn.auth.service.SessionService;
 import io.github.rj_4.spendcairn.common.ApiException;
@@ -30,30 +33,6 @@ class AuthController {
     AuthController(LoginService loginService, SessionService sessionService) {
         this.loginService = loginService;
         this.sessionService = sessionService;
-    }
-
-    /**
-     * The answer with a one-time value.
-     *
-     * @param nonce the value
-     */
-    record NonceResponse(String nonce) {
-    }
-
-    /**
-     * The request that finishes a login.
-     *
-     * @param idToken the ID token from Google
-     */
-    record GoogleLoginRequest(String idToken) {
-    }
-
-    /**
-     * The answer to a login.
-     *
-     * @param token the token of the new session
-     */
-    record SessionResponse(String token) {
     }
 
     /**

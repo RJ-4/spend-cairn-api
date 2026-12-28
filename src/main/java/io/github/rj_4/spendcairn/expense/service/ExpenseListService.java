@@ -2,9 +2,11 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.expense.model.Category;
-import io.github.rj_4.spendcairn.expense.model.Expense;
-import io.github.rj_4.spendcairn.expense.model.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.entity.Expense;
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.mapper.ExpenseDetailsMapper;
+import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
@@ -33,23 +35,27 @@ public class ExpenseListService {
     private final ReportingService reportingService;
     private final ExpenseRepository expenseRepository;
     private final UserTransaction userTransaction;
+    private final ExpenseDetailsMapper expenseDetailsMapper;
 
     /**
      * Creates the service.
      *
-     * @param periodResolver    turns the period into two days
-     * @param reportingService  adds up the matching expenses
-     * @param expenseRepository reads the expenses
-     * @param userTransaction   runs the database work for one user
+     * @param periodResolver       turns the period into two days
+     * @param reportingService     adds up the matching expenses
+     * @param expenseRepository    reads the expenses
+     * @param userTransaction      runs the database work for one user
+     * @param expenseDetailsMapper copies the rows into what is given
      *
      * Throws no exceptions.
      */
     ExpenseListService(PeriodResolver periodResolver, ReportingService reportingService,
-            ExpenseRepository expenseRepository, UserTransaction userTransaction) {
+            ExpenseRepository expenseRepository, UserTransaction userTransaction,
+            ExpenseDetailsMapper expenseDetailsMapper) {
         this.periodResolver = periodResolver;
         this.reportingService = reportingService;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
+        this.expenseDetailsMapper = expenseDetailsMapper;
     }
 
     /**
@@ -60,45 +66,27 @@ public class ExpenseListService {
      * @param request what the caller sent
      * @return at most 30 expenses, newest expense date first (LIST-4)
      * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, a category or the cursor is
-     *                      refused, or a parameter other than the category is sent twice. The text of
-     *                      the refusal repeats nothing.
+     *                      refused. The text of the refusal repeats nothing.
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
      *                                                              committed
      */
     public ExpensePage list(UUID userId, ExpenseListRequest request) {
-        DateRange range = periodResolver.resolve(one(request.period()), one(request.from()), one(request.to()));
+        DateRange range = periodResolver.resolve(request.period(), request.from(), request.to());
         Set<Category> categories = categories(request.category());
-        String cursor = one(request.cursor());
-        ExpenseCursor after = cursor == null ? ExpenseCursor.before(range) : ExpenseCursor.read(cursor);
+        ExpenseCursor after = request.cursor() == null
+                ? ExpenseCursor.before(range) : ExpenseCursor.read(request.cursor());
 
         // One more than a page, to tell whether anything follows it.
         List<Expense> found = userTransaction.execute(userId, () -> expenseRepository.findPage(userId,
-                range.from(), range.to(), categories.isEmpty() ? EnumSet.allOf(Category.class) : categories,
-                after.date(), after.createdAt(), after.id(), Limit.of(PAGE_SIZE + 1)));
+                range, categories.isEmpty() ? EnumSet.allOf(Category.class) : categories, after,
+                Limit.of(PAGE_SIZE + 1)));
         List<Expense> page = found.size() > PAGE_SIZE ? found.subList(0, PAGE_SIZE) : found;
         String next = found.size() > PAGE_SIZE ? ExpenseCursor.of(page.getLast()).text() : null;
         Totals totals = reportingService.totals(userId, range, categories.stream().map(Category::name).toList());
 
         return new ExpensePage(range.from(), range.to(), totals,
-                page.stream().map(ExpenseService::details).toList(), next);
-    }
-
-    /**
-     * Gives the value of a parameter that may be sent once.
-     *
-     * @param values every value that was sent, or null
-     * @return the value, or null if the parameter was not sent
-     * @throws ApiException 400 {@code INVALID_REQUEST} if it was sent twice or more
-     */
-    private static String one(List<String> values) {
-        if (values == null) {
-            return null;
-        }
-        if (values.size() != 1) {
-            throw refused("A parameter is sent more than once.");
-        }
-        return values.getFirst();
+                page.stream().map(expenseDetailsMapper::details).toList(), next);
     }
 
     /**

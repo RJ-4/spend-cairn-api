@@ -22,6 +22,8 @@ repositories {
 
 // Spring Boot's version list does not name Spring Modulith, which checks the borders between modules.
 val modulithVersion = "2.2.0"
+// Nor MapStruct, which writes the code that copies one class into another.
+val mapstructVersion = "1.6.3"
 
 // gradle.lockfile lists the exact version of every library. The build fails if it would use
 // another one, and Trivy reads the file to find libraries with known flaws.
@@ -45,6 +47,14 @@ dependencies {
     // Only the @NamedInterface mark of a package that other modules may use. The server does not need it.
     compileOnly("org.springframework.modulith:spring-modulith-api:$modulithVersion")
 
+    // Lombok writes the getters of the entities, and MapStruct the mappers, both while compiling.
+    // The binding makes MapStruct wait for Lombok's getters.
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+    implementation("org.mapstruct:mapstruct:$mapstructVersion")
+    annotationProcessor("org.mapstruct:mapstruct-processor:$mapstructVersion")
+    annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
+
     // Flyway needs a separate module for PostgreSQL.
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
@@ -53,6 +63,11 @@ dependencies {
     // ModuleBoundariesTest: fails when a module uses what another one keeps to itself.
     testImplementation("org.springframework.modulith:spring-modulith-core:$modulithVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// A mapper's target field that nothing fills fails the build.
+tasks.compileJava {
+    options.compilerArgs.add("-Amapstruct.unmappedTargetPolicy=ERROR")
 }
 
 tasks.withType<Test>().configureEach {

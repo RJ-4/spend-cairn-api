@@ -409,6 +409,23 @@ class ExpenseListTest extends ExpenseApiTestBase {
     }
 
     /**
+     * A name that only looks like that of a parameter is ignored, as any unknown one is.
+     *
+     * @param query the parameter
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "category%5B0%5D=HEALTH", "category%5B%5D=HEALTH", "category%5B1000%5D=HEALTH", "category.x=1",
+        "period.x=1", "period%5B0%5D=TODAY", "%21period=TODAY", "%21category=HEALTH"
+    })
+    void list2ANameThatOnlyLooksKnownIsIgnored(String query) throws Exception {
+        UUID id = insert("2026-12-10", "DINING", ADDED);
+
+        assertThat(ids(list("?" + query))).containsExactly(id);
+    }
+
+    /**
      * Addresses that the server cannot take apart, or that hold more parameters or bytes than it
      * reads, are answered as the caller's mistake and not as a server error.
      *

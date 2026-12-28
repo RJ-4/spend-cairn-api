@@ -1,5 +1,8 @@
 package io.github.rj_4.spendcairn.expense.model;
 
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
+import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
