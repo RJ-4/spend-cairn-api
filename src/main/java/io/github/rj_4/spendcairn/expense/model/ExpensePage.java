@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.expense.model;
 
+import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.time.LocalDate;
 import java.util.List;
@@ -11,8 +12,10 @@ import java.util.List;
  * @param to         the last day of the period
  * @param totals     the totals of all matching expenses, not only of this page (LIST-3)
  * @param expenses   the expenses of this page, in the order of the list
+ * @param days       one total for each expense date of this page, newest first, of all matching expenses
+ *                   of that date (LIST-5)
  * @param nextCursor where the next page starts, or null if there is nothing more
  */
 public record ExpensePage(LocalDate from, LocalDate to, Totals totals, List<ExpenseDetails> expenses,
-        String nextCursor) {
+        List<DayTotal> days, String nextCursor) {
 }

@@ -341,7 +341,8 @@ class SafeLogsTest {
     void sec6NothingAboutTheExpenseListIsLogged(CapturedOutput output) throws Exception {
         String authorization = acceptedUser();
         // Dates and amounts that nothing else would write.
-        for (String value : List.of("1954-03-02", "1954-03-01", "1954-03-03", "9876543.21")) {
+        // The last amount is the total of the day of the 31 expenses.
+        for (String value : List.of("1954-03-02", "1954-03-01", "1954-03-03", "9876543.21", "306172839.51")) {
             secret(value);
         }
         for (int number = 0; number < 31; number++) {

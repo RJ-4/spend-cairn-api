@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,7 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The user filter of the totals on its own. Row-level security would hide a missing filter, so each
+ * The user filter of the totals and of the day totals on its own. Row-level security would hide a missing filter, so each
  * query runs in the transaction of the expenses' owner, where row security allows the rows, and names
  * another user (SEC-1).
  */
@@ -64,6 +65,39 @@ class ReportingRepositoryTest {
                 assertThat(amounts(reportingRepository.totals(owner, year, categories)))
                         .containsExactly("300", "500", "200");
             }
+            return null;
+        });
+    }
+
+    /**
+     * The day totals that name another user are none, with and without categories, and those that name the
+     * owner are not. A day outside the period or not asked for has none, and so does a call without days.
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void list5Sec1TheDayTotalsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        testData.createExpense(owner, "500", "500", "200", "PENDING");
+        testData.createExpense(owner, "0.50", "0.50", "0", null);
+        LocalDate day = LocalDate.of(2026, 1, 15);
+        DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        DateRange later = new DateRange(day.plusDays(1), LocalDate.of(2026, 12, 31));
+        List<LocalDate> asked = List.of(day, day.plusDays(1));
+
+        userTransaction.execute(owner, () -> {
+            for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
+                assertThat(reportingRepository.dayTotals(other, year, categories, asked)).isEmpty();
+                List<DayTotal> days = reportingRepository.dayTotals(owner, year, categories, asked);
+                assertThat(days).extracting(DayTotal::date).containsExactly(day);
+                assertThat(days.getFirst().myExpenseAmount()).isEqualByComparingTo("300.50");
+            }
+            assertThat(reportingRepository.dayTotals(owner, year, List.of("DINING"), asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, later, List.of(), asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), List.of(day.plusDays(1)))).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), List.of())).isEmpty();
             return null;
         });
     }

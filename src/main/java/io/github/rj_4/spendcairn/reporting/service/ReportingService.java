@@ -2,9 +2,12 @@ package io.github.rj_4.spendcairn.reporting.service;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import io.github.rj_4.spendcairn.reporting.repository.ReportingRepository;
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -46,5 +49,26 @@ public class ReportingService {
      */
     public Totals totals(UUID userId, DateRange range, Collection<String> categories) {
         return userTransaction.execute(userId, () -> reportingRepository.totals(userId, range, categories));
+    }
+
+    /**
+     * Adds up the expenses of a user on each of the named days (LIST-5), with the same period and
+     * categories as {@link #totals}. A day's total is that of all its matching expenses, also of those that
+     * the caller does not show. It runs in a transaction of its own, so do not call it inside another one.
+     *
+     * @param userId     the user of the session
+     * @param range      the days whose expenses count, by their expense date (MON-7)
+     * @param categories the codes of the categories whose expenses count, or none for all of them
+     * @param dates      the days to add up
+     * @return one total for each named day that has a matching expense, newest day first
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public List<DayTotal> dayTotals(UUID userId, DateRange range, Collection<String> categories,
+            Collection<LocalDate> dates) {
+        return userTransaction.execute(userId,
+                () -> reportingRepository.dayTotals(userId, range, categories, dates));
     }
 }
