@@ -10,6 +10,7 @@ import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import io.github.rj_4.spendcairn.reporting.service.PeriodResolver;
 import io.github.rj_4.spendcairn.reporting.service.ReportingService;
@@ -22,8 +23,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * The rules of the list of expenses (LIST-2, LIST-3, LIST-4). The period comes from
- * {@link PeriodResolver} and the totals from {@link ReportingService}: this class adds up nothing.
+ * The rules of the list of expenses (LIST-2, LIST-3, LIST-4, LIST-5). The period comes from
+ * {@link PeriodResolver}, and the totals of the list and of its days from {@link ReportingService}: this
+ * class adds up nothing.
  */
 @Service
 public class ExpenseListService {
@@ -60,7 +62,7 @@ public class ExpenseListService {
 
     /**
      * Gives one page of a user's expenses of a period, in all categories or in any of the named ones
-     * (LIST-2), with the totals of all that match (LIST-3).
+     * (LIST-2), with the totals of all that match (LIST-3) and of each day that the page shows (LIST-5).
      *
      * @param userId  the user of the session
      * @param request what the caller sent
@@ -83,10 +85,13 @@ public class ExpenseListService {
                 Limit.of(PAGE_SIZE + 1)));
         List<Expense> page = found.size() > PAGE_SIZE ? found.subList(0, PAGE_SIZE) : found;
         String next = found.size() > PAGE_SIZE ? ExpenseCursor.of(page.getLast()).text() : null;
-        Totals totals = reportingService.totals(userId, range, categories.stream().map(Category::name).toList());
+        List<String> codes = categories.stream().map(Category::name).toList();
+        Totals totals = reportingService.totals(userId, range, codes);
+        List<DayTotal> days = reportingService.dayTotals(userId, range, codes,
+                page.stream().map(Expense::getExpenseDate).distinct().toList());
 
         return new ExpensePage(range.from(), range.to(), totals,
-                page.stream().map(expenseDetailsMapper::details).toList(), next);
+                page.stream().map(expenseDetailsMapper::details).toList(), days, next);
     }
 
     /**

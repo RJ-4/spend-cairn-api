@@ -10,8 +10,10 @@ import java.util.List;
  * @param to         the last day of the period
  * @param totals     the totals of all matching expenses, not only of this page (LIST-3)
  * @param expenses   the expenses of this page
+ * @param days       one total for each expense date of this page, newest first, of all matching expenses
+ *                   of that date (LIST-5)
  * @param nextCursor what to send for the next page, or null if there is nothing more
  */
 public record ExpenseListResponse(LocalDate from, LocalDate to, TotalsResponse totals, List<ExpenseResponse> expenses,
-        String nextCursor) {
+        List<DayTotalResponse> days, String nextCursor) {
 }

@@ -1,10 +1,12 @@
 package io.github.rj_4.spendcairn.expense.mapper;
 
+import io.github.rj_4.spendcairn.expense.dto.response.DayTotalResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.TotalsResponse;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
+import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.math.BigDecimal;
 import org.mapstruct.Mapper;
@@ -34,6 +36,15 @@ public interface ExpenseResponseMapper {
      * @throws ArithmeticException if an amount has more than 2 decimals
      */
     TotalsResponse totals(Totals totals);
+
+    /**
+     * Turns the total of one day into its part of an answer.
+     *
+     * @param day the total
+     * @return the answer
+     * @throws ArithmeticException if the amount has more than 2 decimals
+     */
+    DayTotalResponse day(DayTotal day);
 
     /**
      * Turns a page of the list into its answer.

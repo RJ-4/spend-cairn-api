@@ -29,8 +29,8 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The list of expenses through the API: periods, categories, totals and pages (LIST-2, LIST-3, LIST-4).
- * Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
+ * The list of expenses through the API: periods, categories, totals, day totals and pages (LIST-2 to
+ * LIST-5). Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
  * database, so that a test can say when each was added.
  */
 class ExpenseListTest extends ExpenseApiTestBase {
@@ -203,6 +203,104 @@ class ExpenseListTest extends ExpenseApiTestBase {
         }
         assertThat(totals(list(DECEMBER + "&category=DINING"))).containsExactly("5000.00", "9000.00", "2000.00");
         assertThat(totals(list(DECEMBER + "&category=SHOPPING"))).containsExactly("1800.55", "1800.55", "0.00");
+    }
+
+    /**
+     * A day whose expenses fill the end of one page and the start of the next has the total of the whole
+     * day on both, and each page names only the days that it shows, the newest first.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list5ADaySplitAcrossTwoPagesShowsTheWholeDayOnBoth() throws Exception {
+        for (int number = 0; number < 20; number++) {
+            insert("2026-12-20", "OTHER", ADDED);
+            insert("2026-12-10", "OTHER", ADDED);
+        }
+        insert("2026-12-01", "OTHER", ADDED);
+
+        JsonNode first = list(DECEMBER);
+        JsonNode second = list(DECEMBER + "&cursor=" + first.get("nextCursor").asString());
+
+        assertThat(ids(first)).hasSize(30);
+        assertThat(ids(second)).hasSize(11);
+        assertThat(days(first)).containsExactly("2026-12-20 2000.00", "2026-12-10 2000.00");
+        assertThat(days(second)).containsExactly("2026-12-10 2000.00", "2026-12-01 100.00");
+    }
+
+    /**
+     * A day's total counts only the expenses of the filter's categories and period, and a day without any
+     * of those has no total.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list5DayTotalsFollowTheCategoriesAndThePeriod() throws Exception {
+        insert("2026-12-05", "DINING", ADDED);
+        insert("2026-12-05", "DINING", ADDED);
+        insert("2026-12-05", "HEALTH", ADDED);
+        insert("2026-12-05", "TRAVEL", ADDED);
+        insert("2026-12-04", "TRAVEL", ADDED);
+        insert("2026-11-30", "DINING", ADDED);
+
+        assertThat(days(list(""))).containsExactly("2026-12-05 400.00", "2026-12-04 100.00");
+        assertThat(days(list("?category=DINING"))).containsExactly("2026-12-05 200.00");
+        assertThat(days(list("?category=DINING&category=HEALTH"))).containsExactly("2026-12-05 300.00");
+        assertThat(days(list("?period=CUSTOM&from=2026-11-30&to=2026-12-04&category=DINING")))
+                .containsExactly("2026-11-30 100.00");
+    }
+
+    /**
+     * Another user's expenses of the same date count in no day total, and their dates get none.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list5Sec1AnotherUsersExpensesNeverCountInADay() throws Exception {
+        UUID other = testData.createUser();
+        insert("2026-12-05", "OTHER", ADDED);
+        insert(other, "2026-12-05", "OTHER", "900", "900", "0", null, ADDED);
+        insert(other, "2026-12-06", "OTHER", "900", "900", "0", null, ADDED);
+
+        assertThat(days(list(""))).containsExactly("2026-12-05 100.00");
+    }
+
+    /**
+     * Without an expense, or without one that matches, there are no days.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list5NoExpensesGiveNoDays() throws Exception {
+        assertThat(list("").get("days")).isEqualTo(objectMapper.readTree("[]"));
+
+        insert("2026-12-05", "DINING", ADDED);
+
+        assertThat(list("?category=HEALTH").get("days")).isEqualTo(objectMapper.readTree("[]"));
+        assertThat(list("?period=LAST_YEAR").get("days")).isEqualTo(objectMapper.readTree("[]"));
+    }
+
+    /**
+     * A day's total is the exact sum of "my expense" (MON-5) of its expenses: shared costs that are
+     * pending, received and not coming back, paise, and a gift card that cost nothing. A day of which
+     * nothing was paid has a total of 0. Each entry holds the date and the amount as text.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list5ADayAddsSharedCostsExactly() throws Exception {
+        insert(userId, "2026-12-05", "DINING", "3000", "3000", "2000", "PENDING", ADDED);
+        insert(userId, "2026-12-05", "DINING", "3000", "3000", "2000", "RECEIVED", ADDED);
+        insert(userId, "2026-12-05", "DINING", "3000", "3000", "2000", "NOT_COMING_BACK", ADDED);
+        insert(userId, "2026-12-05", "SHOPPING", "2000", "1800.55", "0", null, ADDED);
+        insert(userId, "2026-12-05", "OTHER", "0.10", "0.10", "0", null, ADDED);
+        insert(userId, "2026-12-05", "OTHER", "0.20", "0.20", "0", null, ADDED);
+        insert(userId, "2026-12-04", "SHOPPING", "600", "0", "0", null, ADDED);
+
+        assertThat(list("").get("days")).isEqualTo(objectMapper.readTree("""
+                [{"date": "2026-12-05", "myExpenseAmount": "6800.85"},
+                 {"date": "2026-12-04", "myExpenseAmount": "0.00"}]
+                """));
     }
 
     /**
@@ -509,6 +607,21 @@ class ExpenseListTest extends ExpenseApiTestBase {
         JsonNode totals = list.get("totals");
         return List.of(totals.get("myExpenseAmount").asString(), totals.get("totalPaidAmount").asString(),
                 totals.get("pendingBackAmount").asString());
+    }
+
+    /**
+     * Gives the day totals of an answer.
+     *
+     * @param list the body of the answer
+     * @return each day's date and total with a space between, in the order of the answer
+     *
+     * Throws no exceptions.
+     */
+    private static List<String> days(JsonNode list) {
+        List<String> days = new ArrayList<>();
+        list.get("days").forEach(day ->
+                days.add(day.get("date").asString() + " " + day.get("myExpenseAmount").asString()));
+        return days;
     }
 
     /**

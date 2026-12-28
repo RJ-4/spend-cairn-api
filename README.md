@@ -143,7 +143,7 @@ Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/v1/expenses/$id
 
 The edit answers with the expense at version 1. The same edit again answers 409 `EXPENSE_CHANGED`. The deletion answers 204 and is for good.
 
-`GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match:
+`GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match and of each day:
 
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses" -Headers $headers
@@ -157,7 +157,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
 
-The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses` and `nextCursor`. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
+The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
 
 Stop the backend with Ctrl+C.
 
