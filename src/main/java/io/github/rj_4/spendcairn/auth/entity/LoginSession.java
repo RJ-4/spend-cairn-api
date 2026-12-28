@@ -6,6 +6,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * A session, a row of {@code login_session}. It is known by the hash of its token. Every time is given
@@ -13,24 +16,21 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "login_session")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LoginSession extends AssignedIdEntity<byte[]> {
 
     @Id
     private byte[] tokenHash;
 
+    /** The ID of the account of the user who is logged in. */
+    @Getter
     private UUID userId;
 
     private Instant createdAt;
 
+    /** When the session was last noted as used. */
+    @Getter
     private Instant lastUsedAt;
-
-    /**
-     * For JPA, which fills the fields of a row that it reads.
-     *
-     * Throws no exceptions.
-     */
-    protected LoginSession() {
-    }
 
     /**
      * Makes a session that starts now.
@@ -58,27 +58,5 @@ public class LoginSession extends AssignedIdEntity<byte[]> {
     @Override
     public byte[] getId() {
         return tokenHash;
-    }
-
-    /**
-     * Gives the user who is logged in.
-     *
-     * @return the ID of the account
-     *
-     * Throws no exceptions.
-     */
-    public UUID getUserId() {
-        return userId;
-    }
-
-    /**
-     * Gives when the session was last noted as used.
-     *
-     * @return the time
-     *
-     * Throws no exceptions.
-     */
-    public Instant getLastUsedAt() {
-        return lastUsedAt;
     }
 }

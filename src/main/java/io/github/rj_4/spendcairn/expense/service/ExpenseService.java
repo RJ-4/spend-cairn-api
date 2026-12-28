@@ -27,21 +27,24 @@ public class ExpenseService {
     private final ExpenseFormReader expenseFormReader;
     private final ExpenseRepository expenseRepository;
     private final UserTransaction userTransaction;
+    private final ExpenseDetailsMapper expenseDetailsMapper;
 
     /**
      * Creates the service.
      *
-     * @param expenseFormReader checks what a caller sent
-     * @param expenseRepository reads and writes the expenses
-     * @param userTransaction   runs the database work for one user
+     * @param expenseFormReader    checks what a caller sent
+     * @param expenseRepository    reads and writes the expenses
+     * @param userTransaction      runs the database work for one user
+     * @param expenseDetailsMapper copies the rows into what is given
      *
      * Throws no exceptions.
      */
     ExpenseService(ExpenseFormReader expenseFormReader, ExpenseRepository expenseRepository,
-            UserTransaction userTransaction) {
+            UserTransaction userTransaction, ExpenseDetailsMapper expenseDetailsMapper) {
         this.expenseFormReader = expenseFormReader;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
+        this.expenseDetailsMapper = expenseDetailsMapper;
     }
 
     /**
@@ -78,7 +81,7 @@ public class ExpenseService {
      */
     public ExpenseDetails get(UUID userId, String id) {
         UUID expenseId = expenseId(id);
-        return userTransaction.execute(userId, () -> details(find(userId, expenseId)));
+        return userTransaction.execute(userId, () -> expenseDetailsMapper.details(find(userId, expenseId)));
     }
 
     /**
@@ -140,7 +143,7 @@ public class ExpenseService {
         if (!version.equals(BigInteger.valueOf(stored.getVersion()))) {
             throw changedElsewhere();
         }
-        NewExpense changed = expenseFormReader.readEdit(details(stored), form);
+        NewExpense changed = expenseFormReader.readEdit(expenseDetailsMapper.details(stored), form);
         int updated = expenseRepository.updateIfVersion(expenseId, userId, stored.getVersion(), changed.date(),
                 changed.description(), changed.notes(), changed.paymentMode(), changed.billAmount(),
                 changed.paidAmount(), changed.expectedBackAmount(), changed.repaymentStatus());
@@ -153,7 +156,7 @@ public class ExpenseService {
             expenseRepository.updateCategory(expenseId, userId, changed.category(), CategorySource.USER);
         }
         // Read again, because the database works out some amounts (MON-5).
-        return details(find(userId, expenseId));
+        return expenseDetailsMapper.details(find(userId, expenseId));
     }
 
     /**
@@ -227,7 +230,7 @@ public class ExpenseService {
         if (!created && !isSame(expense, stored)) {
             throw idConflict();
         }
-        return new AddedExpense(created, details(stored));
+        return new AddedExpense(created, expenseDetailsMapper.details(stored));
     }
 
     /**
@@ -266,20 +269,5 @@ public class ExpenseService {
     private static ApiException idConflict() {
         return new ApiException(HttpStatus.CONFLICT, "EXPENSE_ID_CONFLICT",
                 "This ID is already used for another expense.");
-    }
-
-    /**
-     * Copies a stored expense into what the services of this module give.
-     *
-     * @param expense the row
-     * @return its values
-     *
-     * Throws no exceptions.
-     */
-    static ExpenseDetails details(Expense expense) {
-        return new ExpenseDetails(expense.getId(), expense.getExpenseDate(), expense.getDescription(),
-                expense.getNotes(), expense.getPaymentMode(), expense.getBillAmount(), expense.getPaidAmount(),
-                expense.getExpectedBackAmount(), expense.getRepaymentStatus(), expense.getMyExpenseAmount(),
-                expense.getPendingBackAmount(), expense.getCategory(), expense.getVersion());
     }
 }

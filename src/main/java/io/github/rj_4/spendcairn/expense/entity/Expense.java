@@ -15,6 +15,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * A row of {@code expense}, as it is read. Only the columns that the code uses are mapped. Rows are
@@ -24,239 +27,73 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "expense")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Expense extends AssignedIdEntity<UUID> {
 
+    /** The ID that the app made. */
     @Id
     private UUID id;
 
+    /** The ID of the account that owns the expense. */
     private UUID userId;
 
+    /** The expense date. */
     private LocalDate expenseDate;
 
+    /** What the money was for. */
     private String description;
 
+    /** Further text, or null. */
     private String notes;
 
+    /** How it was paid. */
     @Enumerated(EnumType.STRING)
     private PaymentMode paymentMode;
 
+    /** The amount of the bill. */
     private BigDecimal billAmount;
 
+    /** The amount paid. */
     private BigDecimal paidAmount;
 
+    /** The amount expected back. */
     private BigDecimal expectedBackAmount;
 
+    /** Where the expected amount stands, or null if nothing is expected back. */
     @Enumerated(EnumType.STRING)
     private RepaymentStatus repaymentStatus;
 
+    /** The category. */
     @Enumerated(EnumType.STRING)
     private Category category;
 
+    /** Who chose the category. */
     @Enumerated(EnumType.STRING)
     private CategorySource categorySource;
 
+    /** The number of the version, which edits raise: 0 for a new expense. */
     // The database gives a new row 0. Only the edit's query raises it.
     @Column(insertable = false, updatable = false)
     private int version;
 
     // The database sets it for a new row. No getter: only the edit's query writes it.
     @Column(insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
     private Instant updatedAt;
 
+    /** When the expense was added, to the microsecond. */
     // The database sets it for a new row. The list is ordered by it (LIST-4).
     @Column(insertable = false, updatable = false)
     private Instant createdAt;
 
+    /** The user's own expense (MON-5). */
     // A generated column: the formula exists only in the database.
     @Column(insertable = false, updatable = false)
     private BigDecimal myExpenseAmount;
 
+    /** The amount still to come back (MON-6). */
     // A generated column: the formula exists only in the database.
     @Column(insertable = false, updatable = false)
     private BigDecimal pendingBackAmount;
-
-    /**
-     * For JPA, which fills the fields of a row that it reads.
-     *
-     * Throws no exceptions.
-     */
-    protected Expense() {
-    }
-
-    /**
-     * Gives the ID of the expense.
-     *
-     * @return the ID that the app made
-     *
-     * Throws no exceptions.
-     */
-    @Override
-    public UUID getId() {
-        return id;
-    }
-
-    /**
-     * Gives the user who owns the expense.
-     *
-     * @return the ID of the account
-     *
-     * Throws no exceptions.
-     */
-    public UUID getUserId() {
-        return userId;
-    }
-
-    /**
-     * Gives the expense date.
-     *
-     * @return the date
-     *
-     * Throws no exceptions.
-     */
-    public LocalDate getExpenseDate() {
-        return expenseDate;
-    }
-
-    /**
-     * Gives what the money was for.
-     *
-     * @return the text
-     *
-     * Throws no exceptions.
-     */
-    public String getDescription() {
-        return description;
-    }
-
-    /**
-     * Gives the further text.
-     *
-     * @return the text, or null
-     *
-     * Throws no exceptions.
-     */
-    public String getNotes() {
-        return notes;
-    }
-
-    /**
-     * Gives how it was paid.
-     *
-     * @return the payment mode
-     *
-     * Throws no exceptions.
-     */
-    public PaymentMode getPaymentMode() {
-        return paymentMode;
-    }
-
-    /**
-     * Gives the amount of the bill.
-     *
-     * @return the amount
-     *
-     * Throws no exceptions.
-     */
-    public BigDecimal getBillAmount() {
-        return billAmount;
-    }
-
-    /**
-     * Gives the amount paid.
-     *
-     * @return the amount
-     *
-     * Throws no exceptions.
-     */
-    public BigDecimal getPaidAmount() {
-        return paidAmount;
-    }
-
-    /**
-     * Gives the amount expected back.
-     *
-     * @return the amount
-     *
-     * Throws no exceptions.
-     */
-    public BigDecimal getExpectedBackAmount() {
-        return expectedBackAmount;
-    }
-
-    /**
-     * Gives where the expected amount stands.
-     *
-     * @return the status, or null if nothing is expected back
-     *
-     * Throws no exceptions.
-     */
-    public RepaymentStatus getRepaymentStatus() {
-        return repaymentStatus;
-    }
-
-    /**
-     * Gives the category.
-     *
-     * @return the category
-     *
-     * Throws no exceptions.
-     */
-    public Category getCategory() {
-        return category;
-    }
-
-    /**
-     * Gives who chose the category.
-     *
-     * @return the source
-     *
-     * Throws no exceptions.
-     */
-    public CategorySource getCategorySource() {
-        return categorySource;
-    }
-
-    /**
-     * Gives the number of the version, which edits raise.
-     *
-     * @return the number, 0 for a new expense
-     *
-     * Throws no exceptions.
-     */
-    public int getVersion() {
-        return version;
-    }
-
-    /**
-     * Gives when the expense was added.
-     *
-     * @return the time, to the microsecond
-     *
-     * Throws no exceptions.
-     */
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    /**
-     * Gives the user's own expense (MON-5).
-     *
-     * @return the amount
-     *
-     * Throws no exceptions.
-     */
-    public BigDecimal getMyExpenseAmount() {
-        return myExpenseAmount;
-    }
-
-    /**
-     * Gives the amount still to come back (MON-6).
-     *
-     * @return the amount
-     *
-     * Throws no exceptions.
-     */
-    public BigDecimal getPendingBackAmount() {
-        return pendingBackAmount;
-    }
 }

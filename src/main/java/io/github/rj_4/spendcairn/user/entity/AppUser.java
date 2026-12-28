@@ -11,6 +11,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * An account, a row of {@code app_user}. Only the columns that the code uses are mapped; the database
@@ -18,12 +21,17 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "app_user")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AppUser {
 
+    /** The ID of the account, or null before the account is saved. */
+    @Getter
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** The name shown in the app. */
+    @Getter
     private String displayName;
 
     // Never written from here: a new account gets the database's default, and storing a change of an
@@ -32,17 +40,11 @@ public class AppUser {
     @Column(insertable = false, updatable = false)
     private AccountStatus status;
 
+    /** The version of the privacy notice that the user accepted last, or null if none is accepted. */
+    @Getter
     private Integer noticeVersion;
 
     private Instant noticeAcceptedAt;
-
-    /**
-     * For JPA, which fills the fields of a row that it reads.
-     *
-     * Throws no exceptions.
-     */
-    protected AppUser() {
-    }
 
     /**
      * Makes a new account. Its ID is given when it is saved.
@@ -53,38 +55,5 @@ public class AppUser {
      */
     public AppUser(String displayName) {
         this.displayName = displayName;
-    }
-
-    /**
-     * Gives the ID of the account.
-     *
-     * @return the ID, or null before the account is saved
-     *
-     * Throws no exceptions.
-     */
-    public UUID getId() {
-        return id;
-    }
-
-    /**
-     * Gives the name shown in the app.
-     *
-     * @return the name
-     *
-     * Throws no exceptions.
-     */
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    /**
-     * Gives the version of the privacy notice that the user accepted last.
-     *
-     * @return the version, or null if none is accepted
-     *
-     * Throws no exceptions.
-     */
-    public Integer getNoticeVersion() {
-        return noticeVersion;
     }
 }

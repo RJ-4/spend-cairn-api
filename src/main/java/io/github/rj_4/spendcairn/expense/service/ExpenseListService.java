@@ -33,23 +33,27 @@ public class ExpenseListService {
     private final ReportingService reportingService;
     private final ExpenseRepository expenseRepository;
     private final UserTransaction userTransaction;
+    private final ExpenseDetailsMapper expenseDetailsMapper;
 
     /**
      * Creates the service.
      *
-     * @param periodResolver    turns the period into two days
-     * @param reportingService  adds up the matching expenses
-     * @param expenseRepository reads the expenses
-     * @param userTransaction   runs the database work for one user
+     * @param periodResolver       turns the period into two days
+     * @param reportingService     adds up the matching expenses
+     * @param expenseRepository    reads the expenses
+     * @param userTransaction      runs the database work for one user
+     * @param expenseDetailsMapper copies the rows into what is given
      *
      * Throws no exceptions.
      */
     ExpenseListService(PeriodResolver periodResolver, ReportingService reportingService,
-            ExpenseRepository expenseRepository, UserTransaction userTransaction) {
+            ExpenseRepository expenseRepository, UserTransaction userTransaction,
+            ExpenseDetailsMapper expenseDetailsMapper) {
         this.periodResolver = periodResolver;
         this.reportingService = reportingService;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
+        this.expenseDetailsMapper = expenseDetailsMapper;
     }
 
     /**
@@ -81,7 +85,7 @@ public class ExpenseListService {
         Totals totals = reportingService.totals(userId, range, categories.stream().map(Category::name).toList());
 
         return new ExpensePage(range.from(), range.to(), totals,
-                page.stream().map(ExpenseService::details).toList(), next);
+                page.stream().map(expenseDetailsMapper::details).toList(), next);
     }
 
     /**

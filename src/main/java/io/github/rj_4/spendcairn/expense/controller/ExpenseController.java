@@ -5,14 +5,10 @@ import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
 import io.github.rj_4.spendcairn.expense.dto.ExpenseListRequest;
 import io.github.rj_4.spendcairn.expense.dto.ExpenseListResponse;
 import io.github.rj_4.spendcairn.expense.dto.ExpenseResponse;
-import io.github.rj_4.spendcairn.expense.dto.TotalsResponse;
 import io.github.rj_4.spendcairn.expense.model.AddedExpense;
-import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
 import io.github.rj_4.spendcairn.expense.service.ExpenseListService;
 import io.github.rj_4.spendcairn.expense.service.ExpenseService;
-import io.github.rj_4.spendcairn.reporting.model.Totals;
-import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,18 +32,22 @@ class ExpenseController {
 
     private final ExpenseService expenseService;
     private final ExpenseListService expenseListService;
+    private final ExpenseResponseMapper expenseResponseMapper;
 
     /**
      * Creates the controller.
      *
-     * @param expenseService     holds the rules of one expense
-     * @param expenseListService holds the rules of the list
+     * @param expenseService        holds the rules of one expense
+     * @param expenseListService    holds the rules of the list
+     * @param expenseResponseMapper turns what the services give into answers
      *
      * Throws no exceptions.
      */
-    ExpenseController(ExpenseService expenseService, ExpenseListService expenseListService) {
+    ExpenseController(ExpenseService expenseService, ExpenseListService expenseListService,
+            ExpenseResponseMapper expenseResponseMapper) {
         this.expenseService = expenseService;
         this.expenseListService = expenseListService;
+        this.expenseResponseMapper = expenseResponseMapper;
     }
 
     /**
@@ -68,11 +68,7 @@ class ExpenseController {
             @RequestParam MultiValueMap<String, String> parameters) {
         ExpensePage page = expenseListService.list(userId, new ExpenseListRequest(parameters.get("period"),
                 parameters.get("from"), parameters.get("to"), parameters.get("category"), parameters.get("cursor")));
-        Totals totals = page.totals();
-        return new ExpenseListResponse(page.from(), page.to(),
-                new TotalsResponse(text(totals.myExpenseAmount()), text(totals.totalPaidAmount()),
-                        text(totals.pendingBackAmount())),
-                page.expenses().stream().map(ExpenseController::response).toList(), page.nextCursor());
+        return expenseResponseMapper.list(page);
     }
 
     /**
@@ -89,7 +85,7 @@ class ExpenseController {
     ResponseEntity<ExpenseResponse> add(@AuthenticationPrincipal UUID userId, @RequestBody ExpenseForm form) {
         AddedExpense added = expenseService.add(userId, form);
         HttpStatus status = added.created() ? HttpStatus.CREATED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(response(added.expense()));
+        return ResponseEntity.status(status).body(expenseResponseMapper.response(added.expense()));
     }
 
     /**
@@ -103,7 +99,7 @@ class ExpenseController {
      */
     @GetMapping("/{id}")
     ExpenseResponse get(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
-        return response(expenseService.get(userId, id));
+        return expenseResponseMapper.response(expenseService.get(userId, id));
     }
 
     /**
@@ -119,7 +115,7 @@ class ExpenseController {
     @PatchMapping("/{id}")
     ExpenseResponse edit(@AuthenticationPrincipal UUID userId, @PathVariable String id,
             @RequestBody ExpenseEditForm form) {
-        return response(expenseService.edit(userId, id, form));
+        return expenseResponseMapper.response(expenseService.edit(userId, id, form));
     }
 
     /**
@@ -135,30 +131,5 @@ class ExpenseController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
         expenseService.delete(userId, id);
-    }
-
-    /**
-     * Turns a stored expense into its answer.
-     *
-     * @param expense the expense
-     * @return the answer
-     * @throws ArithmeticException if an amount has more than 2 decimals, which the database refuses
-     */
-    private static ExpenseResponse response(ExpenseDetails expense) {
-        return new ExpenseResponse(expense.id(), expense.date(), expense.description(), expense.notes(),
-                expense.paymentMode(), text(expense.billAmount()), text(expense.paidAmount()),
-                text(expense.expectedBackAmount()), expense.repaymentStatus(), text(expense.myExpenseAmount()),
-                text(expense.pendingBackAmount()), expense.category(), expense.version());
-    }
-
-    /**
-     * Writes an amount as text with exactly 2 decimals. It never rounds.
-     *
-     * @param amount the amount
-     * @return the text, such as {@code 500.00}
-     * @throws ArithmeticException if the amount has more than 2 decimals
-     */
-    private static String text(BigDecimal amount) {
-        return amount.setScale(2).toPlainString();
     }
 }
