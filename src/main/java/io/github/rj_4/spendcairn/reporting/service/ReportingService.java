@@ -1,14 +1,20 @@
 package io.github.rj_4.spendcairn.reporting.service;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
+import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
+import io.github.rj_4.spendcairn.reporting.model.Summary;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import io.github.rj_4.spendcairn.reporting.repository.ReportingRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
 /**
@@ -49,6 +55,63 @@ public class ReportingService {
      */
     public Totals totals(UUID userId, DateRange range, Collection<String> categories) {
         return userTransaction.execute(userId, () -> reportingRepository.totals(userId, range, categories));
+    }
+
+    /**
+     * Gives what the home screen shows of a period: the totals, and the amount of each category in both
+     * views (HOME-2, HOME-3, HOME-4). It runs in a transaction of its own, so do not call it inside
+     * another one.
+     *
+     * @param userId the user of the session
+     * @param range  the days whose expenses count, by their expense date (MON-7)
+     * @return the summary. Its category lists have the largest amount first, then by code from A to Z,
+     *         and leave out amounts of 0.
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public Summary summary(UUID userId, DateRange range) {
+        List<CategoryTotals> categories = userTransaction.execute(userId,
+                () -> reportingRepository.categoryTotals(userId, range));
+        Totals totals = new Totals(sum(categories, Totals::myExpenseAmount), sum(categories, Totals::totalPaidAmount),
+                sum(categories, Totals::pendingBackAmount));
+        return new Summary(range.from(), range.to(), !categories.isEmpty(), totals,
+                largestFirst(categories, Totals::myExpenseAmount),
+                largestFirst(categories, Totals::totalPaidAmount));
+    }
+
+    /**
+     * Adds up one amount over the categories.
+     *
+     * @param categories the totals of each category
+     * @param amount     which amount
+     * @return the sum, 0 if there is no category
+     *
+     * Throws no exceptions.
+     */
+    private static BigDecimal sum(List<CategoryTotals> categories, Function<Totals, BigDecimal> amount) {
+        return categories.stream().map(category -> amount.apply(category.totals()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Gives the categories of one view, as the home screen lists them (HOME-4).
+     *
+     * @param categories the totals of each category
+     * @param amount     which amount the view shows
+     * @return the categories whose amount is not 0, largest first, equal ones by code from A to Z
+     *
+     * Throws no exceptions.
+     */
+    private static List<CategoryAmount> largestFirst(List<CategoryTotals> categories,
+            Function<Totals, BigDecimal> amount) {
+        return categories.stream()
+                .map(category -> new CategoryAmount(category.category(), amount.apply(category.totals())))
+                .filter(category -> category.amount().signum() != 0)
+                .sorted(Comparator.comparing(CategoryAmount::amount).reversed()
+                        .thenComparing(CategoryAmount::category))
+                .toList();
     }
 
     /**

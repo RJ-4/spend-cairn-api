@@ -53,7 +53,8 @@ class OtherUsersDataTest {
     /**
      * The endpoints that act only on what is the caller's own, or on nothing of a user. Adding an expense
      * takes an ID in its body and answers 409 to a taken one, which {@code ExpenseRetryTest} checks. The
-     * list takes no ID of user data, and a test below checks that it shows none of another user's.
+     * list and the home summary take no ID of user data, and a test below checks for each that it shows
+     * none of another user's.
      */
     private static final Set<String> WITHOUT_ID = Set.of(
             "POST /api/v1/auth/nonce",
@@ -63,7 +64,8 @@ class OtherUsersDataTest {
             "GET /api/v1/notice",
             "POST /api/v1/me/notice-acceptance",
             "GET /api/v1/expenses",
-            "POST /api/v1/expenses");
+            "POST /api/v1/expenses",
+            "GET /api/v1/reports/summary");
 
     @LocalServerPort
     private int port;
@@ -187,6 +189,31 @@ class OtherUsersDataTest {
                     "\"myExpenseAmount\":\"0.00\"", "\"totalPaidAmount\":\"0.00\"",
                     "\"pendingBackAmount\":\"0.00\"");
         }
+    }
+
+    /**
+     * The home summary of a user counts none of another user's expenses, in any total or category (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1TheHomeSummaryCountsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Dated 15 January 2026.
+        testData.createExpense(owner);
+        String summary = "/api/v1/reports/summary?period=CUSTOM&from=2026-01-01&to=2026-01-31";
+
+        assertThat(LocalHttp.get(port, summary, ownerAuthorization).body())
+                .contains("\"hasExpenses\":true", "\"totalPaidAmount\":\"500.00\"");
+        HttpResponse<String> others = LocalHttp.get(port, summary, otherAuthorization);
+
+        assertThat(others.statusCode()).isEqualTo(200);
+        assertThat(others.body()).contains("\"hasExpenses\":false", "\"myExpenseAmount\":\"0.00\"",
+                "\"totalPaidAmount\":\"0.00\"", "\"pendingBackAmount\":\"0.00\"", "\"myExpenseCategories\":[]",
+                "\"totalPaidCategories\":[]");
     }
 
     /**
