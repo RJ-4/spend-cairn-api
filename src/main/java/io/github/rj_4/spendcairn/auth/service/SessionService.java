@@ -1,6 +1,6 @@
 package io.github.rj_4.spendcairn.auth.service;
 
-import io.github.rj_4.spendcairn.auth.model.LoginSession;
+import io.github.rj_4.spendcairn.auth.entity.LoginSession;
 import io.github.rj_4.spendcairn.auth.repository.LoginSessionRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.enums;
 
 /**
  * The fixed categories of expenses (CAT-1). The names are the codes of the API and of the database.

@@ -1,7 +1,7 @@
 package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
-import io.github.rj_4.spendcairn.expense.model.Expense;
+import io.github.rj_4.spendcairn.expense.entity.Expense;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;

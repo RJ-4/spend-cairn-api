@@ -1,5 +1,6 @@
-package io.github.rj_4.spendcairn.user.model;
+package io.github.rj_4.spendcairn.user.entity;
 
+import io.github.rj_4.spendcairn.user.enums.AccountStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

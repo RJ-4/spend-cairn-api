@@ -2,13 +2,13 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.ClockConfig;
-import io.github.rj_4.spendcairn.expense.model.Category;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseEditForm;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
+import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
-import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
-import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
-import io.github.rj_4.spendcairn.expense.model.PaymentMode;
-import io.github.rj_4.spendcairn.expense.model.RepaymentStatus;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Clock;

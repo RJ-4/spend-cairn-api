@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.enums;
 
 /**
  * Where the money that is expected back stands (MON-4). Only an expense with such an amount has one. The

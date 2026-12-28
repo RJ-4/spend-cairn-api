@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.expense.model.Category;
-import io.github.rj_4.spendcairn.expense.model.CategorySource;
-import io.github.rj_4.spendcairn.expense.model.PaymentMode;
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.CategorySource;
+import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;

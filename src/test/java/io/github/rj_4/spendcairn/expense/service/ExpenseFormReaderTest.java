@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.common.ApiException;
-import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

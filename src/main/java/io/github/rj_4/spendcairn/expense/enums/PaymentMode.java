@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.enums;
 
 /**
  * How an expense was paid (EXP-2). The names are the codes of the API and of the database.

@@ -1,6 +1,10 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.entity;
 
 import io.github.rj_4.spendcairn.common.AssignedIdEntity;
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.CategorySource;
+import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
+import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

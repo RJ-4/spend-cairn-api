@@ -1,5 +1,7 @@
 package io.github.rj_4.spendcairn.user.controller;
 
+import io.github.rj_4.spendcairn.user.dto.MeResponse;
+import io.github.rj_4.spendcairn.user.dto.NoticeAcceptanceRequest;
 import io.github.rj_4.spendcairn.user.model.Profile;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.util.UUID;
@@ -31,25 +33,6 @@ class MeController {
     }
 
     /**
-     * The user's own profile.
-     *
-     * @param displayName           the name shown in the app
-     * @param noticeVersion         the version of the current privacy notice
-     * @param acceptedNoticeVersion the version that the user accepted last, or null
-     */
-    record MeResponse(String displayName, int noticeVersion, Integer acceptedNoticeVersion) {
-    }
-
-    /**
-     * The request that accepts the privacy notice.
-     *
-     * @param version the version that the user read
-     * @param adult   true if the user confirmed to be 18 or older
-     */
-    record NoticeAcceptance(Integer version, Boolean adult) {
-    }
-
-    /**
      * {@code GET /api/v1/me}: the profile of the user whose session the request came with. The request
      * cannot name another user.
      *
@@ -75,7 +58,7 @@ class MeController {
      */
     @PostMapping("/notice-acceptance")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void acceptNotice(@AuthenticationPrincipal UUID userId, @RequestBody NoticeAcceptance acceptance) {
+    void acceptNotice(@AuthenticationPrincipal UUID userId, @RequestBody NoticeAcceptanceRequest acceptance) {
         accountService.acceptNotice(userId, acceptance.version(), acceptance.adult());
     }
 }

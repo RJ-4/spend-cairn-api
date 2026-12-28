@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.reporting.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.ClockConfig;
+import io.github.rj_4.spendcairn.reporting.enums.Period;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import java.time.Clock;
 import java.time.DateTimeException;

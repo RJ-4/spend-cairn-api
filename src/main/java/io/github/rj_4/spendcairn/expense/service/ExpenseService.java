@@ -2,13 +2,13 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseEditForm;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
+import io.github.rj_4.spendcairn.expense.entity.Expense;
+import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.CategorySource;
 import io.github.rj_4.spendcairn.expense.model.AddedExpense;
-import io.github.rj_4.spendcairn.expense.model.Category;
-import io.github.rj_4.spendcairn.expense.model.CategorySource;
-import io.github.rj_4.spendcairn.expense.model.Expense;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
-import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
-import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
 import java.math.BigInteger;

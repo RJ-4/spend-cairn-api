@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.auth.model;
+package io.github.rj_4.spendcairn.auth.entity;
 
 import io.github.rj_4.spendcairn.common.AssignedIdEntity;
 import jakarta.persistence.Entity;

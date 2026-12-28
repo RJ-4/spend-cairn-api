@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.dto;
 
 /**
  * An expense as a caller sent it, not checked yet. Every field takes any JSON value, because a field

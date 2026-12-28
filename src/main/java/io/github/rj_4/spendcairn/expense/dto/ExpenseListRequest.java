@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.dto;
 
 import java.util.List;
 

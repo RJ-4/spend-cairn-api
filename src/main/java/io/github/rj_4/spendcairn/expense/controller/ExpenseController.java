@@ -1,20 +1,18 @@
 package io.github.rj_4.spendcairn.expense.controller;
 
+import io.github.rj_4.spendcairn.expense.dto.ExpenseEditForm;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseForm;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseListResponse;
+import io.github.rj_4.spendcairn.expense.dto.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.dto.TotalsResponse;
 import io.github.rj_4.spendcairn.expense.model.AddedExpense;
-import io.github.rj_4.spendcairn.expense.model.Category;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
-import io.github.rj_4.spendcairn.expense.model.ExpenseEditForm;
-import io.github.rj_4.spendcairn.expense.model.ExpenseForm;
-import io.github.rj_4.spendcairn.expense.model.ExpenseListRequest;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
-import io.github.rj_4.spendcairn.expense.model.PaymentMode;
-import io.github.rj_4.spendcairn.expense.model.RepaymentStatus;
 import io.github.rj_4.spendcairn.expense.service.ExpenseListService;
 import io.github.rj_4.spendcairn.expense.service.ExpenseService;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,51 +48,6 @@ class ExpenseController {
     ExpenseController(ExpenseService expenseService, ExpenseListService expenseListService) {
         this.expenseService = expenseService;
         this.expenseListService = expenseListService;
-    }
-
-    /**
-     * One expense in an answer. Amounts are text with 2 decimals.
-     *
-     * @param id                 the ID of the expense
-     * @param date               the expense date
-     * @param description        what the money was for
-     * @param notes              further text, or null
-     * @param paymentMode        how it was paid
-     * @param billAmount         the amount of the bill
-     * @param paidAmount         the amount paid
-     * @param expectedBackAmount the amount expected back
-     * @param repaymentStatus    where that amount stands, or null if it is 0
-     * @param myExpenseAmount    the user's own expense
-     * @param pendingBackAmount  the amount still to come back
-     * @param category           the category
-     * @param version            counts the edits
-     */
-    record ExpenseResponse(UUID id, LocalDate date, String description, String notes, PaymentMode paymentMode,
-            String billAmount, String paidAmount, String expectedBackAmount, RepaymentStatus repaymentStatus,
-            String myExpenseAmount, String pendingBackAmount, Category category, int version) {
-    }
-
-    /**
-     * The totals of the list. Amounts are text with 2 decimals.
-     *
-     * @param myExpenseAmount   the user's own expense (MON-5)
-     * @param totalPaidAmount   the sum of the amounts paid (MON-6)
-     * @param pendingBackAmount the amount still to come back (MON-6)
-     */
-    record TotalsResponse(String myExpenseAmount, String totalPaidAmount, String pendingBackAmount) {
-    }
-
-    /**
-     * One page of the list.
-     *
-     * @param from       the first day of the period
-     * @param to         the last day of the period
-     * @param totals     the totals of all matching expenses, not only of this page (LIST-3)
-     * @param expenses   the expenses of this page
-     * @param nextCursor what to send for the next page, or null if there is nothing more
-     */
-    record ExpenseListResponse(LocalDate from, LocalDate to, TotalsResponse totals, List<ExpenseResponse> expenses,
-            String nextCursor) {
     }
 
     /**

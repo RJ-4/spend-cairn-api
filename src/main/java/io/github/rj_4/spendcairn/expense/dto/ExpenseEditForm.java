@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.dto;
 
 /**
  * An edit of an expense as a caller sent it, not checked yet. Only the changed fields are sent, so a

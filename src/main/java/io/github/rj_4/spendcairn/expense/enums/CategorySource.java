@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.model;
+package io.github.rj_4.spendcairn.expense.enums;
 
 /**
  * Who gave an expense its category (design section 3).
