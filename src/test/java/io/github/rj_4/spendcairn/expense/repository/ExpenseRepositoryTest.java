@@ -7,8 +7,10 @@ import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.CategorySource;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
+import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
+import io.github.rj_4.spendcairn.expense.model.NewExpense;
+import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.UUID;
@@ -63,11 +65,12 @@ class ExpenseRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             assertThat(expenseRepository.findByIdAndUserId(id, other)).as("find").isEmpty();
-            assertThat(expenseRepository.findPage(other, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
-                    EnumSet.allOf(Category.class), LocalDate.of(2027, 1, 1), Instant.EPOCH, new UUID(0, 0),
-                    Limit.of(10))).as("list").isEmpty();
-            assertThat(expenseRepository.updateIfVersion(id, other, 0, LocalDate.of(2026, 1, 1), "Changed", null,
-                    PaymentMode.CASH, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null)).as("edit").isZero();
+            DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+            assertThat(expenseRepository.findPage(other, year, EnumSet.allOf(Category.class),
+                    ExpenseCursor.before(year), Limit.of(10))).as("list").isEmpty();
+            NewExpense changed = new NewExpense(id, LocalDate.of(2026, 1, 1), "Changed", null, PaymentMode.CASH,
+                    BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null);
+            assertThat(expenseRepository.updateIfVersion(other, 0, changed)).as("edit").isZero();
             assertThat(expenseRepository.updateCategory(id, other, Category.DINING, CategorySource.USER))
                     .as("category").isZero();
             assertThat(expenseRepository.deleteByIdAndUserId(id, other)).as("delete").isZero();

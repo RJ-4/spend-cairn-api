@@ -144,9 +144,7 @@ public class ExpenseService {
             throw changedElsewhere();
         }
         NewExpense changed = expenseFormReader.readEdit(expenseDetailsMapper.details(stored), form);
-        int updated = expenseRepository.updateIfVersion(expenseId, userId, stored.getVersion(), changed.date(),
-                changed.description(), changed.notes(), changed.paymentMode(), changed.billAmount(),
-                changed.paidAmount(), changed.expectedBackAmount(), changed.repaymentStatus());
+        int updated = expenseRepository.updateIfVersion(userId, stored.getVersion(), changed);
         if (updated == 0) {
             // Another request changed or removed the expense after it was read above.
             find(userId, expenseId);
@@ -217,12 +215,9 @@ public class ExpenseService {
      */
     private AddedExpense insertOrFindSame(UUID userId, NewExpense expense) {
         boolean chosen = expense.category() != null;
-        boolean created = expenseRepository.insertIfAbsent(
-                expense.id(), userId, expense.date(), expense.description(), expense.notes(),
-                expense.paymentMode().name(), expense.billAmount(), expense.paidAmount(), expense.expectedBackAmount(),
-                expense.repaymentStatus() == null ? null : expense.repaymentStatus().name(),
-                (chosen ? expense.category() : Category.OTHER).name(),
-                (chosen ? CategorySource.USER : CategorySource.DEFAULT).name()) == 1;
+        boolean created = expenseRepository.insertIfAbsent(userId, expense,
+                chosen ? expense.category() : Category.OTHER,
+                chosen ? CategorySource.USER : CategorySource.DEFAULT) == 1;
         // Read again, also after an insert, because the database works out some amounts (MON-5). Another
         // user's expense is not found, and is answered as other values are, so that nothing shows.
         Expense stored = expenseRepository.findByIdAndUserId(expense.id(), userId)

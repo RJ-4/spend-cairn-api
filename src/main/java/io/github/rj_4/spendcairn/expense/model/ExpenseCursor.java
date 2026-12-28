@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.expense.service;
+package io.github.rj_4.spendcairn.expense.model;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.expense.entity.Expense;
@@ -23,7 +23,7 @@ import org.springframework.http.HttpStatus;
  * @param createdAt when the expense was added
  * @param id        the ID of the expense
  */
-record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
+public record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
 
     /** Longer than any text that {@link #text()} makes, so that no more than this is decoded. */
     private static final int LONGEST = 200;
@@ -39,7 +39,7 @@ record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
      * @return a place that every expense of the period comes after
      * @throws DateTimeException if the period ends on the last day that Java has
      */
-    static ExpenseCursor before(DateRange range) {
+    public static ExpenseCursor before(DateRange range) {
         return new ExpenseCursor(range.to().plusDays(1), Instant.EPOCH, new UUID(0, 0));
     }
 
@@ -51,7 +51,7 @@ record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
      *
      * Throws no exceptions.
      */
-    static ExpenseCursor of(Expense expense) {
+    public static ExpenseCursor of(Expense expense) {
         return new ExpenseCursor(expense.getExpenseDate(), expense.getCreatedAt(), expense.getId());
     }
 
@@ -62,7 +62,7 @@ record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
      * @return the place
      * @throws ApiException 400 {@code INVALID_REQUEST} if the text does not name a place
      */
-    static ExpenseCursor read(String text) {
+    public static ExpenseCursor read(String text) {
         if (text.length() <= LONGEST) {
             try {
                 Matcher parts = FORM.matcher(
@@ -85,7 +85,7 @@ record ExpenseCursor(LocalDate date, Instant createdAt, UUID id) {
      * @return base64 for addresses
      * @throws ArithmeticException if the time is too far from 1970 for a number of microseconds
      */
-    String text() {
+    public String text() {
         String parts = date + "|" + ChronoUnit.MICROS.between(Instant.EPOCH, createdAt) + "|" + id;
         return Base64.getUrlEncoder().withoutPadding().encodeToString(parts.getBytes(StandardCharsets.US_ASCII));
     }
