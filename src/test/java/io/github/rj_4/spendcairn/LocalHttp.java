@@ -95,6 +95,25 @@ public final class LocalHttp {
     }
 
     /**
+     * Sends a PATCH request with a JSON body and an {@code Authorization} header.
+     *
+     * @param port          the port the application listens on
+     * @param path          the path to request, starting with {@code /}
+     * @param json          the body, or an empty string for none
+     * @param authorization the value of the header, such as {@code Bearer ...}, or null to send none
+     * @return the status code, headers and body of the answer
+     * @throws IOException          if the request cannot be sent, or no answer arrives within 5
+     *                              seconds
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    public static HttpResponse<String> patch(int port, String path, String json, String authorization)
+            throws IOException, InterruptedException {
+        return send(authorized(request(port, path), authorization)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(json)));
+    }
+
+    /**
      * Sends a request with any HTTP method and no body, with an {@code Authorization} header.
      *
      * @param port          the port the application listens on

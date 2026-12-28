@@ -1,8 +1,8 @@
 package io.github.rj_4.spendcairn.user.controller;
 
+import io.github.rj_4.spendcairn.user.dto.response.NoticeResponse;
 import io.github.rj_4.spendcairn.user.model.PrivacyNotice;
 import io.github.rj_4.spendcairn.user.service.AccountService;
-import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,16 +23,6 @@ class NoticeController {
      */
     NoticeController(AccountService accountService) {
         this.accountService = accountService;
-    }
-
-    /**
-     * The answer with the privacy notice.
-     *
-     * @param version    the number of the version
-     * @param title      the heading
-     * @param paragraphs the text, one entry for each paragraph
-     */
-    record NoticeResponse(int version, String title, List<String> paragraphs) {
     }
 
     /**

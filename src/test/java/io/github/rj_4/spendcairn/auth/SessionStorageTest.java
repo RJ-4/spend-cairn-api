@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.TestData;
-import io.github.rj_4.spendcairn.auth.model.LoginSession;
+import io.github.rj_4.spendcairn.auth.entity.LoginSession;
 import io.github.rj_4.spendcairn.auth.repository.LoginSessionRepository;
 import io.github.rj_4.spendcairn.auth.service.SessionService;
 import io.github.rj_4.spendcairn.common.UserTransaction;

@@ -1,0 +1,128 @@
+package io.github.rj_4.spendcairn.expense.controller;
+
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
+import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
+import io.github.rj_4.spendcairn.expense.mapper.ExpenseResponseMapper;
+import io.github.rj_4.spendcairn.expense.model.AddedExpense;
+import io.github.rj_4.spendcairn.expense.service.ExpenseListService;
+import io.github.rj_4.spendcairn.expense.service.ExpenseService;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The endpoints of the expenses (design section 4). */
+@RestController
+@RequestMapping("/api/v1/expenses")
+class ExpenseController {
+
+    private final ExpenseService expenseService;
+    private final ExpenseListService expenseListService;
+    private final ExpenseResponseMapper expenseResponseMapper;
+
+    /**
+     * Creates the controller.
+     *
+     * @param expenseService        holds the rules of one expense
+     * @param expenseListService    holds the rules of the list
+     * @param expenseResponseMapper turns what the services give into answers
+     *
+     * Throws no exceptions.
+     */
+    ExpenseController(ExpenseService expenseService, ExpenseListService expenseListService,
+            ExpenseResponseMapper expenseResponseMapper) {
+        this.expenseService = expenseService;
+        this.expenseListService = expenseListService;
+        this.expenseResponseMapper = expenseResponseMapper;
+    }
+
+    /**
+     * {@code GET /api/v1/expenses}: lists the expenses of the user of the session for a period and
+     * categories, with their totals (LIST-2, LIST-3, LIST-4). Parameters that it does not know are
+     * ignored.
+     *
+     * @param userId  the user of the session
+     * @param request the parameters of the address, as {@link ExpenseListRequestResolver} reads them
+     * @return one page of the list
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseListService#list} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read
+     */
+    @GetMapping
+    ExpenseListResponse list(@AuthenticationPrincipal UUID userId, ExpenseListRequest request) {
+        return expenseResponseMapper.list(expenseListService.list(userId, request));
+    }
+
+    /**
+     * {@code POST /api/v1/expenses}: adds an expense of the user of the session.
+     *
+     * @param userId  the user of the session
+     * @param request the expense
+     * @return the stored expense, with 201 if this request stored it and 200 if it repeated an earlier
+     *         one (EXP-10)
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#add} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
+     */
+    @PostMapping
+    ResponseEntity<ExpenseResponse> add(@AuthenticationPrincipal UUID userId, @RequestBody ExpenseAddRequest request) {
+        AddedExpense added = expenseService.add(userId, request);
+        HttpStatus status = added.created() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(expenseResponseMapper.response(added.expense()));
+    }
+
+    /**
+     * {@code GET /api/v1/expenses/{id}}: gives one expense of the user of the session.
+     *
+     * @param userId the user of the session
+     * @param id     the ID of the expense, as the address has it
+     * @return the stored expense
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#get} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read
+     */
+    @GetMapping("/{id}")
+    ExpenseResponse get(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
+        return expenseResponseMapper.response(expenseService.get(userId, id));
+    }
+
+    /**
+     * {@code PATCH /api/v1/expenses/{id}}: edits an expense of the user of the session (EXP-6, EXP-7).
+     *
+     * @param userId  the user of the session
+     * @param id      the ID of the expense, as the address has it
+     * @param request the version the edit started from and the changed fields
+     * @return the expense after the edit
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#edit} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
+     */
+    @PatchMapping("/{id}")
+    ExpenseResponse edit(@AuthenticationPrincipal UUID userId, @PathVariable String id,
+            @RequestBody ExpenseEditRequest request) {
+        return expenseResponseMapper.response(expenseService.edit(userId, id, request));
+    }
+
+    /**
+     * {@code DELETE /api/v1/expenses/{id}}: removes an expense of the user of the session for good
+     * (EXP-8).
+     *
+     * @param userId the user of the session
+     * @param id     the ID of the expense, as the address has it
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link ExpenseService#delete} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be written
+     */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
+        expenseService.delete(userId, id);
+    }
+}

@@ -12,8 +12,8 @@ import io.github.rj_4.spendcairn.LocalHttp;
 import io.github.rj_4.spendcairn.SpendCairnApplication;
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.user.model.UserIdentity;
-import io.github.rj_4.spendcairn.user.model.UserIdentityKey;
+import io.github.rj_4.spendcairn.user.entity.UserIdentity;
+import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
 import io.github.rj_4.spendcairn.user.repository.UserIdentityRepository;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.io.IOException;
@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +63,7 @@ class SafeLogsTest {
     private static final String GOOGLE = "/api/v1/auth/google";
     private static final String ME = "/api/v1/me";
     private static final String ACCEPT = "/api/v1/me/notice-acceptance";
+    private static final String EXPENSES = "/api/v1/expenses";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -220,6 +222,158 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the values of expenses: added, sent again, refused because the ID is taken, also by another
+     * user, refused field by field, and in a body that cannot be read.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutAnExpenseIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        String other = acceptedUser();
+        String id = UUID.randomUUID().toString();
+        secret(id);
+        // Amounts and a date that nothing else would write. The last amount is the own expense.
+        secret("1987-06-05");
+        for (String amount : List.of("7654321.09", "6543210.98", "5432109.87", "1111101.11")) {
+            secret(amount);
+        }
+        String expense = objectMapper.writeValueAsString(Map.of("id", id, "date", "1987-06-05",
+                "description", plant("Description"), "notes", plant("Notes"), "paymentMode", "UPI",
+                "billAmount", "7654321.09", "paidAmount", "6543210.98", "expectedBackAmount", "5432109.87",
+                "category", "HEALTH"));
+
+        assertStatus(201, LocalHttp.post(port, EXPENSES, expense, authorization));
+        assertStatus(200, LocalHttp.post(port, EXPENSES, expense, authorization));
+        assertStatus(409, LocalHttp.post(port, EXPENSES, expense, other));
+        assertStatus(409, LocalHttp.post(port, EXPENSES,
+                expense.replace("plantedNotes", plant("OtherNotes")), authorization));
+
+        Map<String, String> refused = new LinkedHashMap<>();
+        for (String field : List.of("id", "date", "description", "notes", "paymentMode", "billAmount", "paidAmount",
+                "expectedBackAmount", "repaymentStatus", "category")) {
+            // A description and notes are refused only for what they hold.
+            refused.put(field, plant("Refused" + field)
+                    + (field.equals("description") || field.equals("notes") ? "\u0000" : ""));
+        }
+        assertStatus(400, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(refused), authorization));
+        assertStatus(400, LocalHttp.post(port, EXPENSES, "{\"notes\": \"" + plant("BadExpense"), authorization));
+        assertStatus(400, LocalHttp.post(port, EXPENSES,
+                "{\"billAmount\": " + plant("NotANumber") + "}", authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=POST route=/api/v1/expenses status=201")
+                .contains("method=POST route=/api/v1/expenses status=200")
+                .contains("method=POST route=/api/v1/expenses status=409")
+                .contains("method=POST route=/api/v1/expenses status=400");
+    }
+
+    /**
+     * Checks the values of expenses that are viewed, edited and deleted: stored and new ones, an edit that
+     * is taken and ones that are refused, another user's requests, and text in place of an ID or a version.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutViewingEditingAndDeletingIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        String other = acceptedUser();
+        String id = UUID.randomUUID().toString();
+        secret(id);
+        // Amounts and dates that nothing else would write.
+        for (String value : List.of("1976-05-04", "1965-04-03", "8765432.19", "7654320.18", "6543219.87")) {
+            secret(value);
+        }
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of("id", id,
+                "date", "1976-05-04", "description", plant("Stored"), "notes", plant("StoredNotes"),
+                "paymentMode", "UPI", "billAmount", "8765432.19")), authorization));
+        String expense = EXPENSES + "/" + id;
+        String edit = objectMapper.writeValueAsString(Map.of("version", 0, "date", "1965-04-03",
+                "description", plant("Edited"), "notes", plant("EditedNotes"), "billAmount", "7654320.18",
+                "paidAmount", "6543219.87", "category", "INSURANCE"));
+
+        assertStatus(200, LocalHttp.get(port, expense, authorization));
+        assertStatus(404, LocalHttp.get(port, expense, other));
+        assertStatus(404, LocalHttp.patch(port, expense, edit, other));
+        assertStatus(404, LocalHttp.send(port, "DELETE", expense, other));
+        assertStatus(200, LocalHttp.patch(port, expense, edit, authorization));
+        // The same edit again is now outdated.
+        assertStatus(409, LocalHttp.patch(port, expense, edit, authorization));
+
+        Map<String, String> refused = new LinkedHashMap<>();
+        for (String field : List.of("date", "description", "notes", "paymentMode", "billAmount", "paidAmount",
+                "expectedBackAmount", "repaymentStatus", "category")) {
+            refused.put(field, plant("Edit" + field)
+                    + (field.equals("description") || field.equals("notes") ? "\u0000" : ""));
+        }
+        String refusedFields = objectMapper.writeValueAsString(refused);
+        assertStatus(400, LocalHttp.patch(port, expense,
+                "{\"version\": 1, " + refusedFields.substring(1), authorization));
+        assertStatus(400, LocalHttp.patch(port, expense,
+                "{\"version\": \"" + plant("EditVersion") + "\"}", authorization));
+        assertStatus(400, LocalHttp.patch(port, expense, "{\"notes\": \"" + plant("BadEdit"), authorization));
+        assertStatus(404, LocalHttp.get(port, EXPENSES + "/" + plant("Id"), authorization));
+        assertStatus(404, LocalHttp.send(port, "DELETE", EXPENSES + "/" + plant("DeletedId"), authorization));
+        assertStatus(204, LocalHttp.send(port, "DELETE", expense, authorization));
+        assertStatus(404, LocalHttp.get(port, expense, authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/expenses/{id} status=200")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=200")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=409")
+                .contains("method=PATCH route=/api/v1/expenses/{id} status=400")
+                .contains("method=DELETE route=/api/v1/expenses/{id} status=204")
+                .contains("method=GET route=/api/v1/expenses/{id} status=404");
+    }
+
+    /**
+     * Checks the parameters of the list and what it shows: a list that succeeds, with its cursor, and
+     * each parameter refused.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutTheExpenseListIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        // Dates and amounts that nothing else would write.
+        for (String value : List.of("1954-03-02", "1954-03-01", "1954-03-03", "9876543.21")) {
+            secret(value);
+        }
+        for (int number = 0; number < 31; number++) {
+            assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of(
+                    "id", UUID.randomUUID().toString(), "date", "1954-03-02", "description", plant("Listed" + number),
+                    "paymentMode", "UPI", "billAmount", "9876543.21", "category", "TAX_PAYMENTS")), authorization));
+        }
+        String period = EXPENSES + "?period=CUSTOM&from=1954-03-01&to=1954-03-03&category=TAX_PAYMENTS";
+
+        HttpResponse<String> first = LocalHttp.get(port, period, authorization);
+        assertStatus(200, first);
+        String cursor = objectMapper.readTree(first.body()).get("nextCursor").asString();
+        secret(cursor);
+        assertStatus(200, LocalHttp.get(port, period + "&cursor=" + cursor, authorization));
+
+        for (String query : List.of("period=" + plant("Period"), "period=CUSTOM&from=" + plant("From") + "&to="
+                + plant("To"), "from=" + plant("FromAlone"), "category=" + plant("Category"),
+                "cursor=" + plant("Cursor"), "period=TODAY&period=" + plant("Repeated"),
+                plant("ParameterName") + "=" + plant("ParameterValue") + "&period=" + plant("Beside"))) {
+            assertStatus(400, LocalHttp.get(port, EXPENSES + "?" + query, authorization));
+        }
+        // Java's client sends no broken percent-code, so this one is written by hand.
+        refusedByTomcat("GET " + EXPENSES + "?cursor=" + plant("Broken") + "%zz HTTP/1.1\r\nHost: localhost\r\n"
+                + "X-App-Version: 0.1.0\r\nAuthorization: " + authorization + "\r\n");
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/expenses status=200")
+                .contains("method=GET route=/api/v1/expenses status=400");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.
@@ -329,6 +483,21 @@ class SafeLogsTest {
             SLF4JBridgeHandler.removeHandlersForRootLogger();
             SLF4JBridgeHandler.install();
         }
+    }
+
+    /**
+     * Creates a user with a session who has accepted the privacy notice. The token must not be logged.
+     *
+     * @return the {@code Authorization} header of the session
+     * @throws IOException          if a request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private String acceptedUser() throws IOException, InterruptedException {
+        String token = testData.createSession(testData.createUser());
+        secret(token);
+        assertStatus(204, LocalHttp.post(port, ACCEPT,
+                "{\"version\": " + LocalHttp.noticeVersion(port) + ", \"adult\": true}", "Bearer " + token));
+        return "Bearer " + token;
     }
 
     /**

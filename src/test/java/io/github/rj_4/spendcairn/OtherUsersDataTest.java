@@ -1,0 +1,258 @@
+package io.github.rj_4.spendcairn;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.io.IOException;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Another user's data is answered exactly as data that does not exist, on every endpoint (SEC-1). The
+ * endpoints are read from the application, so a new one under {@code /api} fails the first test until it
+ * is named here: with an ID of user data in {@link #WITH_ID}, or else in {@link #WITHOUT_ID}.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class OtherUsersDataTest {
+
+    /**
+     * The endpoints that take the ID of an expense in their address, each with the bodies to send. The
+     * first body is one that the owner's request succeeds with. An endpoint with the ID of something
+     * else needs its own data made in the test below.
+     */
+    private static final Map<String, List<String>> WITH_ID = Map.of(
+            "GET /api/v1/expenses/{id}", List.of(""),
+            "PATCH /api/v1/expenses/{id}", List.of(
+                    "{\"version\": 0, \"description\": \"Changed\", \"category\": \"DINING\"}",
+                    "{}",
+                    "{\"version\": 7, \"description\": \"Changed\"}",
+                    "{\"version\": \"0\"}",
+                    "{\"version\": 0, \"billAmount\": \"1\", \"date\": 7, \"repaymentStatus\": \"PENDING\"}"),
+            "DELETE /api/v1/expenses/{id}", List.of(""));
+
+    /**
+     * The endpoints that act only on what is the caller's own, or on nothing of a user. Adding an expense
+     * takes an ID in its body and answers 409 to a taken one, which {@code ExpenseRetryTest} checks. The
+     * list takes no ID of user data, and a test below checks that it shows none of another user's.
+     */
+    private static final Set<String> WITHOUT_ID = Set.of(
+            "POST /api/v1/auth/nonce",
+            "POST /api/v1/auth/google",
+            "POST /api/v1/auth/logout",
+            "GET /api/v1/me",
+            "GET /api/v1/notice",
+            "POST /api/v1/me/notice-acceptance",
+            "GET /api/v1/expenses",
+            "POST /api/v1/expenses");
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserTransaction userTransaction;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping requestMappingHandlerMapping;
+
+    private TestData testData;
+
+    /**
+     * Prepares the helper that creates users.
+     *
+     * Throws no exceptions.
+     */
+    @BeforeEach
+    void prepare() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+    }
+
+    /**
+     * Removes the users of the test with their expenses.
+     *
+     * @throws org.springframework.dao.DataAccessException if a row cannot be removed
+     */
+    @AfterEach
+    void deleteUsers() {
+        testData.deleteUsers();
+    }
+
+    /**
+     * Every endpoint of the API is named in one of the two lists, and one with a variable in its address
+     * is in the list of those with an ID (SEC-1).
+     *
+     * Throws no exceptions.
+     */
+    @Test
+    void sec1EveryEndpointOfTheApiIsNamedHere() {
+        Set<String> endpoints = requestMappingHandlerMapping.getHandlerMethods().keySet().stream()
+                .flatMap(mapping -> mapping.getPatternValues().stream()
+                        .filter(pattern -> pattern.startsWith("/api/"))
+                        // A mapping without a method takes every one.
+                        .flatMap(pattern -> mapping.getMethodsCondition().getMethods().isEmpty()
+                                ? Stream.of("ANY " + pattern)
+                                : mapping.getMethodsCondition().getMethods().stream()
+                                        .map(method -> method + " " + pattern)))
+                .collect(Collectors.toSet());
+        Set<String> named = new HashSet<>(WITHOUT_ID);
+        named.addAll(WITH_ID.keySet());
+
+        assertThat(endpoints).containsExactlyInAnyOrderElementsOf(named);
+        assertThat(WITHOUT_ID).noneMatch(endpoint -> endpoint.contains("{"));
+    }
+
+    /**
+     * Another user's expense gives the same status, headers and body as an ID that was never used and as
+     * a deleted one, whatever is sent, and stays as it is. The owner's request then succeeds, which shows
+     * that the ID was a real one for this endpoint (SEC-1).
+     *
+     * @param endpoint the method and the pattern of the address
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @MethodSource("endpointsWithAnId")
+    void sec1AnotherUsersDataIsAnsweredAsDataThatDoesNotExist(String endpoint) throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        UUID othersId = testData.createExpense(owner);
+        UUID deletedId = testData.createExpense(other);
+        userTransaction.execute(other,
+                () -> jdbcTemplate.update("DELETE FROM expense WHERE id = ?", deletedId));
+        String row = row(owner, othersId);
+
+        for (String body : WITH_ID.get(endpoint)) {
+            String unused = answer(endpoint, UUID.randomUUID(), body, otherAuthorization);
+
+            assertThat(unused).startsWith("404").contains("NOT_FOUND");
+            assertThat(answer(endpoint, othersId, body, otherAuthorization)).as(body).isEqualTo(unused);
+            assertThat(answer(endpoint, deletedId, body, otherAuthorization)).as(body).isEqualTo(unused);
+        }
+        assertThat(row(owner, othersId)).isEqualTo(row);
+
+        assertThat(answer(endpoint, othersId, WITH_ID.get(endpoint).getFirst(), ownerAuthorization))
+                .startsWith("2");
+    }
+
+    /**
+     * The list of a user holds none of another user's expenses, and its totals count none of them, also
+     * with a filter and with the cursor of the other user's list (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1TheListShowsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // More than a page, so that the owner's list has a cursor. They are dated 15 January 2026.
+        for (int expense = 0; expense < 31; expense++) {
+            testData.createExpense(owner);
+        }
+        String period = "/api/v1/expenses?period=CUSTOM&from=2026-01-01&to=2026-01-31";
+        String ownersList = LocalHttp.get(port, period, ownerAuthorization).body();
+        assertThat(ownersList).contains("\"totalPaidAmount\":\"15500.00\"");
+        String cursor = new ObjectMapper().readTree(ownersList).get("nextCursor").asString();
+
+        for (String path : List.of(period, period + "&category=OTHER", period + "&cursor=" + cursor)) {
+            HttpResponse<String> list = LocalHttp.get(port, path, otherAuthorization);
+
+            assertThat(list.statusCode()).as(path).isEqualTo(200);
+            assertThat(list.body()).as(path).contains("\"expenses\":[]", "\"nextCursor\":null",
+                    "\"myExpenseAmount\":\"0.00\"", "\"totalPaidAmount\":\"0.00\"",
+                    "\"pendingBackAmount\":\"0.00\"");
+        }
+    }
+
+    /**
+     * Gives the endpoints with an ID, for the test above.
+     *
+     * @return their methods and patterns
+     *
+     * Throws no exceptions.
+     */
+    private static Stream<String> endpointsWithAnId() {
+        return WITH_ID.keySet().stream().sorted();
+    }
+
+    /**
+     * Logs a user in and accepts the privacy notice for them.
+     *
+     * @param user the account
+     * @return the {@code Authorization} header of the new session
+     * @throws IOException          if a request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private String accepted(UUID user) throws IOException, InterruptedException {
+        String header = "Bearer " + testData.createSession(user);
+        String acceptance = "{\"version\": " + LocalHttp.noticeVersion(port) + ", \"adult\": true}";
+        assertThat(LocalHttp.post(port, "/api/v1/me/notice-acceptance", acceptance, header).statusCode())
+                .isEqualTo(204);
+        return header;
+    }
+
+    /**
+     * Sends a request and writes down all that the answer shows, so that two can be compared. The date of
+     * the answer is left out, and the ID that was sent is replaced where the answer repeats the address.
+     *
+     * @param endpoint      the method and the pattern of the address
+     * @param id            the ID to put into the address
+     * @param body          the body, or an empty string for none
+     * @param authorization the {@code Authorization} header
+     * @return the status, the headers and the body
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private String answer(String endpoint, UUID id, String body, String authorization)
+            throws IOException, InterruptedException {
+        String[] parts = endpoint.split(" ");
+        BodyPublisher publisher = body.isEmpty() ? BodyPublishers.noBody() : BodyPublishers.ofString(body);
+        HttpResponse<String> response = LocalHttp.exchange(port, parts[0], parts[1].replace("{id}", id.toString()),
+                publisher, "X-App-Version", "0.1.0", "X-Forwarded-For", LocalHttp.newAddress(),
+                "Authorization", authorization, "Content-Type", "application/json");
+        String headers = response.headers().map().entrySet().stream()
+                .filter(header -> !header.getKey().equalsIgnoreCase("date"))
+                .map(header -> header.getKey() + "=" + header.getValue())
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return response.statusCode() + " " + headers + " " + response.body().replace(id.toString(), "{id}");
+    }
+
+    /**
+     * Reads a stored expense as text, as its owner.
+     *
+     * @param owner the user who owns it
+     * @param id    the ID of the expense
+     * @return the whole row
+     * @throws org.springframework.dao.DataAccessException if there is no such expense
+     */
+    private String row(UUID owner, UUID id) {
+        return userTransaction.execute(owner, () -> jdbcTemplate.queryForObject(
+                "SELECT expense::text FROM expense WHERE id = ?", String.class, id));
+    }
+}

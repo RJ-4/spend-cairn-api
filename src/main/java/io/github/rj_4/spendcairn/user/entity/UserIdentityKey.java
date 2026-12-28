@@ -1,4 +1,4 @@
-package io.github.rj_4.spendcairn.user.model;
+package io.github.rj_4.spendcairn.user.entity;
 
 import jakarta.persistence.Embeddable;
 

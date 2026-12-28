@@ -1,6 +1,6 @@
 package io.github.rj_4.spendcairn.auth.repository;
 
-import io.github.rj_4.spendcairn.auth.model.LoginSession;
+import io.github.rj_4.spendcairn.auth.entity.LoginSession;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;

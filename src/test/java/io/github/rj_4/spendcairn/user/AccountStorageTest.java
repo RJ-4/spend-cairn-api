@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
-import io.github.rj_4.spendcairn.user.model.UserIdentity;
-import io.github.rj_4.spendcairn.user.model.UserIdentityKey;
+import io.github.rj_4.spendcairn.user.entity.UserIdentity;
+import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
 import io.github.rj_4.spendcairn.user.repository.AppUserRepository;
 import io.github.rj_4.spendcairn.user.repository.UserIdentityRepository;
 import io.github.rj_4.spendcairn.user.service.AccountService;

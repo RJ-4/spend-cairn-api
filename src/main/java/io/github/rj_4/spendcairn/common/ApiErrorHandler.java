@@ -1,10 +1,12 @@
 package io.github.rj_4.spendcairn.common;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,7 +40,23 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(refusal.status(), refusal.getMessage());
         problem.setProperty(CODE, refusal.code());
         refusal.fields().forEach(problem::setProperty);
-        return ResponseEntity.status(refusal.status()).body(problem);
+        return problemAnswer(refusal.status(), problem);
+    }
+
+    /**
+     * Answers a request whose parameters Tomcat cannot take apart, such as one with a broken
+     * percent-code or more parameters than it reads: 400 {@code INVALID_REQUEST}. It is the caller's
+     * mistake, and would otherwise be answered as a failure of the server.
+     *
+     * @param failure what Tomcat could not read
+     * @return the error answer
+     *
+     * Throws no exceptions.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ProblemDetail> handleUnreadableParameters(InvalidParameterException failure) {
+        return handleRefusal(new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                "The parameters of the address could not be read."));
     }
 
     /**
@@ -59,12 +77,28 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "The server could not handle the request. Try again later.");
         problem.setProperty(CODE, status.name());
-        return ResponseEntity.status(status).body(problem);
+        return problemAnswer(status, problem);
+    }
+
+    /**
+     * Builds an error answer with its content type set. Spring would otherwise take the type from the
+     * {@code Accept} header, and a character set there that JSON is not written in made the answer
+     * fail: a refusal became 500.
+     *
+     * @param status  the status of the answer
+     * @param problem the body
+     * @return the answer
+     *
+     * Throws no exceptions.
+     */
+    private static ResponseEntity<ProblemDetail> problemAnswer(HttpStatus status, ProblemDetail problem) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
     /**
      * Adds a code to the errors that Spring MVC makes itself. A bad request is
      * {@code INVALID_REQUEST}, and any other status gives its own name, such as {@code NOT_FOUND}.
+     * The content type is set, as {@link #problemAnswer} explains.
      *
      * @param body       the body of the answer, a problem for the errors of Spring MVC
      * @param headers    the headers of the answer
@@ -79,6 +113,8 @@ class ApiErrorHandler extends ResponseEntityExceptionHandler {
         if (body instanceof ProblemDetail problem) {
             HttpStatus status = HttpStatus.valueOf(statusCode.value());
             problem.setProperty(CODE, status == HttpStatus.BAD_REQUEST ? "INVALID_REQUEST" : status.name());
+            return ResponseEntity.status(statusCode).headers(headers)
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
         }
         return super.createResponseEntity(body, headers, statusCode, request);
     }

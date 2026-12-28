@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted. No feature for expenses exists yet.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, and list the expenses of a period with their totals. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -120,6 +120,44 @@ curl.exe -H "X-App-Version: 0.1.0" http://localhost:8080/api/v1/notice
 ```
 
 It answers `{"version":1,"title":"Privacy notice","paragraphs":[…]}`.
+
+`POST /api/v1/expenses` adds an expense (design section 4). It needs the token of a session, from a Google login, and the accepted privacy notice. In PowerShell, with the token in `$token`:
+
+```powershell
+$headers = @{ Authorization = "Bearer $token"; "X-App-Version" = "0.1.0" }
+$body = @{ id = [guid]::NewGuid().ToString(); date = "2026-01-15"; description = "Test expense"; paymentMode = "UPI"; billAmount = "500" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/expenses -Headers $headers -ContentType "application/json" -Body $body
+```
+
+It answers 201 with the stored expense. The same request again answers 200 with the same expense.
+
+`GET`, `PATCH` and `DELETE /api/v1/expenses/{id}` view, edit and delete it. An edit sends the `version` it started from and only the changed fields:
+
+```powershell
+$id = ($body | ConvertFrom-Json).id
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers
+$changes = @{ version = 0; description = "Changed expense" } | ConvertTo-Json
+Invoke-RestMethod -Method Patch -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers -ContentType "application/json" -Body $changes
+Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/v1/expenses/$id" -Headers $headers
+```
+
+The edit answers with the expense at version 1. The same edit again answers 409 `EXPENSE_CHANGED`. The deletion answers 204 and is for good.
+
+`GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from=2026-01-01&to=2026-01-31&category=DINING&category=OTHER" -Headers $headers
+```
+
+| Parameter | Values |
+|---|---|
+| `period` | `TODAY`, `WEEK`, `CURRENT_MONTH` (when not sent), `CURRENT_YEAR`, `LAST_YEAR`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR`, `LAST_FINANCIAL_YEAR` or `CUSTOM` |
+| `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
+| `category` | A category code, repeated for more than one. Without it, all categories. |
+| `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
+
+The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses` and `nextCursor`. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
 
 Stop the backend with Ctrl+C.
 
