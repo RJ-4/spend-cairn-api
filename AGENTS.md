@@ -88,6 +88,7 @@ Sections 3 to 8 of the design explain these.
 ## Testing
 
 - Tests need a running PostgreSQL 19 with the test database and the roles `sc_owner` and `sc_app`. The passwords come from `SPENDCAIRN_TEST_DB_PASSWORD` (`sc_app`) and `SPENDCAIRN_TEST_DB_OWNER_PASSWORD` (`sc_owner`), or from `application-local.yml` with the `local` profile. Never add `spring.*` settings to that file: with the profile active they override the test settings, and tests run against the development database. Set `SPENDCAIRN_TEST_DB_URL` if it is not on port 5432. Without a database they fail.
+- A Git worktree has no `application-local.yml`. Do not copy it there: set `SPRING_PROFILES_ACTIVE=local`, and `SPRING_CONFIG_ADDITIONAL_LOCATION` to `file:` and the path of that one file in the main clone. Naming its folder would also load the main `application.yml`, which overrides the test settings.
 - The `test` task always runs, because Gradle cannot see the database. Do not remove `doNotTrackState`.
 - A test is in the package of the class it tests when it needs what only that package sees. End-to-end tests of a module, and the helpers that its tests share, are in its root test package.
 - Each application that a test starts opens its connection pool at once, and cached ones stay open. The test settings therefore keep `minimum-idle: 1`, or PostgreSQL runs out of connections.
