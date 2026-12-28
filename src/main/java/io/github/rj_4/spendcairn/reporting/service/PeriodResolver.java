@@ -23,6 +23,8 @@ public class PeriodResolver {
 
     private static final Pattern DATE_FORM = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
+    private static final Pattern BACK_FORM = Pattern.compile("[0-9]{1,4}");
+
     private final Clock clock;
 
     /**
@@ -48,23 +50,48 @@ public class PeriodResolver {
      *                      is given with another period. The text of the refusal repeats nothing.
      */
     public DateRange resolve(String period, String from, String to) {
+        return resolve(period, from, to, null);
+    }
+
+    /**
+     * Gives the days of a period, or of a week, month or year before the current one.
+     *
+     * @param period the code of the period as the caller wrote it, or null for the current month
+     * @param from   the first day of a custom period as {@code yyyy-MM-dd}, or null
+     * @param to     the last day of a custom period as {@code yyyy-MM-dd}, or null
+     * @param back   how many weeks, months or years before the current one, as 1 to 4 digits, or null.
+     *               Allowed only with {@code WEEK}, {@code CURRENT_MONTH} and {@code CURRENT_YEAR}.
+     * @return the first and the last day, both included. With 0 or no {@code back}, the current month and
+     *         year end today. Above 0, the whole week (Monday to Sunday), month or year.
+     * @throws ApiException 400 {@code INVALID_REQUEST} as {@link #resolve(String, String, String)} says,
+     *                      and if {@code back} is not 1 to 4 digits, is given with another period, or
+     *                      leads to a year before 0000. The text of the refusal repeats nothing.
+     */
+    public DateRange resolve(String period, String from, String to, String back) {
         Period known = period == null ? Period.CURRENT_MONTH : period(period);
         if (known != Period.CUSTOM && (from != null || to != null)) {
             throw refused("Dates are allowed only with a custom period.");
         }
+        int steps = back == null ? 0 : steps(known, back);
         LocalDate today = ClockConfig.todayInIndia(clock);
         // The financial year starts on 1 April.
         LocalDate financialYear = LocalDate.of(
                 today.getMonth().getValue() >= Month.APRIL.getValue() ? today.getYear() : today.getYear() - 1,
                 Month.APRIL, 1);
-        return switch (known) {
+        DateRange range = switch (known) {
             case TODAY -> new DateRange(today, today);
             case WEEK -> {
-                LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(steps);
                 yield new DateRange(monday, monday.plusDays(6));
             }
-            case CURRENT_MONTH -> new DateRange(today.withDayOfMonth(1), today);
-            case CURRENT_YEAR -> new DateRange(today.withDayOfYear(1), today);
+            case CURRENT_MONTH -> {
+                LocalDate first = today.withDayOfMonth(1).minusMonths(steps);
+                yield new DateRange(first, steps == 0 ? today : first.with(TemporalAdjusters.lastDayOfMonth()));
+            }
+            case CURRENT_YEAR -> {
+                LocalDate first = today.withDayOfYear(1).minusYears(steps);
+                yield new DateRange(first, steps == 0 ? today : first.with(TemporalAdjusters.lastDayOfYear()));
+            }
             case LAST_YEAR -> new DateRange(LocalDate.of(today.getYear() - 1, Month.JANUARY, 1),
                     LocalDate.of(today.getYear() - 1, Month.DECEMBER, 31));
             // A year before 29 February is 28 February, so that period starts on 1 March.
@@ -73,6 +100,30 @@ public class PeriodResolver {
             case LAST_FINANCIAL_YEAR -> new DateRange(financialYear.minusYears(1), financialYear.minusDays(1));
             case CUSTOM -> custom(from, to);
         };
+        // A date has a year of 4 digits, and PostgreSQL cannot take one that is thousands of years before.
+        if (range.from().getYear() < 0) {
+            throw refused("The period is too far back.");
+        }
+        return range;
+    }
+
+    /**
+     * Reads how far back a week, month or year is asked for.
+     *
+     * @param period the period it was sent with
+     * @param back   what was sent
+     * @return the number of weeks, months or years, from 0
+     * @throws ApiException 400 {@code INVALID_REQUEST} if the period has no earlier one to move to, or if
+     *                      the text is not 1 to 4 digits
+     */
+    private static int steps(Period period, String back) {
+        if (period != Period.WEEK && period != Period.CURRENT_MONTH && period != Period.CURRENT_YEAR) {
+            throw refused("Moving back is allowed only with a week, a month or a year.");
+        }
+        if (!BACK_FORM.matcher(back).matches()) {
+            throw refused("How far back must be 1 to 4 digits.");
+        }
+        return Integer.parseInt(back);
     }
 
     /**

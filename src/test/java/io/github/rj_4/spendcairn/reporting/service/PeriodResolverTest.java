@@ -16,8 +16,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The days of each period (spec section 3.3), which the list takes (LIST-2). "Today" is the date in
- * India, so each test states a time in UTC.
+ * The days of each period (spec section 3.3), which the list (LIST-2) and the home summary (HOME-1) take.
+ * "Today" is the date in India, so each test states a time in UTC.
  */
 class PeriodResolverTest {
 
@@ -134,6 +134,113 @@ class PeriodResolverTest {
     void list2NoPeriodMeansTheCurrentMonth(String period) {
         assertThat(at("2026-12-23T06:00:00Z").resolve(period, null, null))
                 .isEqualTo(new DateRange(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 23)));
+    }
+
+    /**
+     * The week, month or year before the current one is the whole of it: a week from Monday to Sunday, a
+     * month and a year to their last day. Noon in India on the given day.
+     *
+     * @param today  the date in India
+     * @param period the code of the period, or null
+     * @param back   how far back
+     * @param from   the first day
+     * @param to     the last day
+     *
+     * Throws no exceptions.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "2026-12-23, WEEK, 1, 2026-12-14, 2026-12-20",
+        "2027-01-03, WEEK, 1, 2026-12-21, 2026-12-27",
+        "2028-03-06, WEEK, 1, 2028-02-28, 2028-03-05",
+        "2026-03-31, CURRENT_MONTH, 1, 2026-02-01, 2026-02-28",
+        "2028-03-31, CURRENT_MONTH, 1, 2028-02-01, 2028-02-29",
+        "2026-02-28, CURRENT_MONTH, 1, 2026-01-01, 2026-01-31",
+        "2026-01-15, CURRENT_MONTH, 1, 2025-12-01, 2025-12-31",
+        "2026-12-23, CURRENT_MONTH, 0012, 2025-12-01, 2025-12-31",
+        "2026-12-23, null, 1, 2026-11-01, 2026-11-30",
+        "2028-02-29, CURRENT_YEAR, 1, 2027-01-01, 2027-12-31",
+        "2026-12-23, CURRENT_YEAR, 2, 2024-01-01, 2024-12-31",
+        // The furthest that can be asked for: a date has no year before 0000.
+        "2026-12-23, CURRENT_YEAR, 2026, 0000-01-01, 0000-12-31",
+        "2026-12-23, CURRENT_MONTH, 9999, 1193-09-01, 1193-09-30"
+    })
+    void home1AnEarlierPeriodIsTheWholeOfIt(LocalDate today, String period, String back, LocalDate from,
+            LocalDate to) {
+        assertThat(at(today + "T06:30:00Z").resolve(period, null, null, back)).isEqualTo(new DateRange(from, to));
+    }
+
+    /**
+     * With 0 back, a week, month and year have the days that the list takes.
+     *
+     * @param period the code of the period, or null
+     *
+     * Throws no exceptions.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"WEEK", "CURRENT_MONTH", "CURRENT_YEAR", "null"})
+    void home1ZeroBackIsTheCurrentPeriodOfTheList(String period) {
+        PeriodResolver resolver = at("2026-12-23T06:00:00Z");
+
+        assertThat(resolver.resolve(period, null, null, "0")).isEqualTo(resolver.resolve(period, null, null));
+        assertThat(resolver.resolve(period, null, null, null)).isEqualTo(resolver.resolve(period, null, null));
+    }
+
+    /**
+     * Moving back starts from today in India, which turns at 18:30 in UTC.
+     *
+     * @param time the time in UTC
+     * @param from the first day of the month before
+     * @param to   its last day
+     *
+     * Throws no exceptions.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "2026-03-31T18:29:59Z, 2026-02-01, 2026-02-28",
+        "2026-03-31T18:30:00Z, 2026-03-01, 2026-03-31"
+    })
+    void home1MovingBackStartsFromTodayInIndia(String time, LocalDate from, LocalDate to) {
+        assertThat(at(time).resolve("CURRENT_MONTH", null, null, "1")).isEqualTo(new DateRange(from, to));
+    }
+
+    /**
+     * Only a week, a month and a year can be moved back, by 1 to 4 digits, and not to a year before 0000.
+     *
+     * @param period the code of the period, or null
+     * @param back   what was sent
+     *
+     * Throws no exceptions.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "TODAY, 0",
+        "TODAY, 1",
+        "LAST_YEAR, 1",
+        "LAST_12_MONTHS, 1",
+        "CURRENT_FINANCIAL_YEAR, 1",
+        "LAST_FINANCIAL_YEAR, 0",
+        "CUSTOM, 0",
+        "WEEK, ''",
+        "WEEK, -1",
+        "WEEK, +1",
+        "WEEK, 1.0",
+        "WEEK, ' 1'",
+        "WEEK, one",
+        "WEEK, 10000",
+        "WEEK, 00000",
+        "WEEK, '1,1'",
+        // Digits of another script.
+        "WEEK, \u0661",
+        "CURRENT_YEAR, 2027",
+        "CURRENT_YEAR, 9999"
+    })
+    void home1AWrongBackIsRefused(String period, String back) {
+        assertThatThrownBy(() -> at("2026-12-23T06:00:00Z").resolve(period, null, null, back))
+                .isInstanceOfSatisfying(ApiException.class, refusal -> {
+                    assertThat(refusal.status().value()).isEqualTo(400);
+                    assertThat(refusal.code()).isEqualTo("INVALID_REQUEST");
+                });
     }
 
     /**

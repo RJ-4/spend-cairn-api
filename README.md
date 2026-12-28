@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, and list the expenses of a period with their totals. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -158,6 +158,15 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 | `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
 
 The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
+
+`GET /api/v1/reports/summary` gives what the home screen shows of a period:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/summary" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/summary?period=WEEK&back=1" -Headers $headers
+```
+
+It takes `period`, `from` and `to` as the list does, and `back`: how many weeks, months or years before the current one, 1 to 4 digits, with `WEEK`, `CURRENT_MONTH` or `CURRENT_YEAR` only. 0 is the current one, with the days the list takes. Above 0 is the whole week, month or year. The answer has `from`, `to`, `hasExpenses`, `totals` as the list has them, and `myExpenseCategories` and `totalPaidCategories`: each entry has a `category` and an `amount`, largest first, without amounts of 0.
 
 Stop the backend with Ctrl+C.
 

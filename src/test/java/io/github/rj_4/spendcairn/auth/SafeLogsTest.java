@@ -375,6 +375,43 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the parameters of the home summary and what it shows: a summary that succeeds, and each
+     * parameter refused.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutTheHomeSummaryIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        // A date and amounts that nothing else would write. The last amount is the own expense.
+        for (String value : List.of("1943-02-01", "8642097.53", "7531086.42", "1111011.11")) {
+            secret(value);
+        }
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of(
+                "id", UUID.randomUUID().toString(), "date", "1943-02-01", "description", plant("Summed"),
+                "paymentMode", "UPI", "billAmount", "8642097.53", "expectedBackAmount", "7531086.42")),
+                authorization));
+        String summary = "/api/v1/reports/summary";
+
+        HttpResponse<String> found = LocalHttp.get(port,
+                summary + "?period=CUSTOM&from=1943-02-01&to=1943-02-01", authorization);
+        assertStatus(200, found);
+        assertThat(found.body()).contains("1111011.11");
+
+        for (String query : List.of("period=" + plant("SummaryPeriod"), "period=CUSTOM&from="
+                + plant("SummaryFrom") + "&to=" + plant("SummaryTo"), "back=" + plant("Back"),
+                "back=1&back=" + plant("RepeatedBack"), "period=TODAY&back=" + plant("BackOfToday"))) {
+            assertStatus(400, LocalHttp.get(port, summary + "?" + query, authorization));
+        }
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/reports/summary status=200")
+                .contains("method=GET route=/api/v1/reports/summary status=400");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.
