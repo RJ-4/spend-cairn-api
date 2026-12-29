@@ -196,20 +196,48 @@ class ExpenseEditTest extends ExpenseApiTestBase {
     }
 
     /**
-     * The rules are checked on the expense as it would be: a lower amount that a stored one would exceed
-     * is refused, under the name of the stored one (MON-2, MON-3).
+     * An edit may raise the amount paid above the bill, with an amount expected back that is above the bill
+     * too (MON-2, MON-3, MON-5).
      *
-     * @param sent    the field that is lowered
-     * @param value   its new value
-     * @param refused the field that the answer names
      * @throws Exception if a request fails
      */
-    @ParameterizedTest
-    @CsvSource({"billAmount, 2999.99, paidAmount", "paidAmount, 1999.99, expectedBackAmount"})
-    void mon2Mon3TheRulesAreCheckedWithTheStoredValues(String sent, String value, String refused) throws Exception {
+    @Test
+    void mon2Mon3Mon5AnEditCanRaiseThePaidAmountAboveTheBill() throws Exception {
+        Object id = added(request());
+
+        JsonNode edited = body(200, edit(id, with(with(version(0), "paidAmount", "600"), "expectedBackAmount", "550")));
+
+        assertThat(edited.get("billAmount").asString()).isEqualTo("500.00");
+        assertThat(edited.get("paidAmount").asString()).isEqualTo("600.00");
+        assertThat(edited.get("myExpenseAmount").asString()).isEqualTo("50.00");
+    }
+
+    /**
+     * A bill lowered below the stored amount paid is taken, and the amount paid stays (MON-2).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon2ABillCanBeLoweredBelowThePaidAmount() throws Exception {
         Object id = added(shared());
 
-        assertRefused(id, with(version(0), sent, value), refused);
+        JsonNode edited = body(200, edit(id, with(version(0), "billAmount", "2999.99")));
+
+        assertThat(edited.get("billAmount").asString()).isEqualTo("2999.99");
+        assertThat(edited.get("paidAmount").asString()).isEqualTo("3000.00");
+    }
+
+    /**
+     * The rules are checked on the expense as it would be: an amount paid lowered below the stored amount
+     * expected back is refused, under the name of the stored one (MON-3).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon3TheRulesAreCheckedWithTheStoredValues() throws Exception {
+        Object id = added(shared());
+
+        assertRefused(id, with(version(0), "paidAmount", "1999.99"), "expectedBackAmount");
     }
 
     /**
@@ -238,7 +266,7 @@ class ExpenseEditTest extends ExpenseApiTestBase {
             billAmount         | "500.505"
             billAmount         | "100000000.01"
             paidAmount         | 500
-            paidAmount         | "3000.01"
+            paidAmount         | "100000000.01"
             expectedBackAmount | "-1"
             expectedBackAmount | "2500.01"
             repaymentStatus    | "PAID"

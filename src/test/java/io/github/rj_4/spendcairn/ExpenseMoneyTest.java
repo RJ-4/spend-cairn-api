@@ -55,7 +55,7 @@ class ExpenseMoneyTest {
     }
 
     /**
-     * Checks cases 1 to 7 of the acceptance table: what the database calculates as "my expense" and
+     * Checks cases 1 to 8 of the acceptance table: what the database calculates as "my expense" and
      * "pending back".
      *
      * @param scenario     the number of the case in the specification
@@ -76,6 +76,7 @@ class ExpenseMoneyTest {
             5, 2000, 1800,    0, none,            1800,    0
             6, 1000,  900,    0, none,             900,    0
             7,  600,    0,    0, none,               0,    0
+            8,  500,  600,    0, none,             600,    0
             """)
     void mon5MyExpenseAndPendingBackFollowTheAcceptanceTable(int scenario, String bill, String paid,
             String expectedBack, String status, BigDecimal myExpense, BigDecimal pendingBack) {
@@ -116,14 +117,26 @@ class ExpenseMoneyTest {
     }
 
     /**
-     * Checks case 8 of the acceptance table: more cannot be paid than the bill.
+     * Checks that the amount paid may be the largest amount, whatever the bill is.
+     *
+     * @throws AssertionError if a calculated amount differs
+     */
+    @Test
+    void mon2AndMon8TheLargestAmountPaidIsAccepted() {
+        UUID expense = testData.createExpense(user, "500", "100000000", "0", null);
+
+        assertCalculated(expense, new BigDecimal("100000000"), BigDecimal.ZERO);
+    }
+
+    /**
+     * Checks that an amount paid above the largest amount is refused.
      *
      * @throws AssertionError if the row is accepted
      */
     @Test
-    void mon2PaidMoreThanTheBillIsRejected() {
-        assertRejectedBy("expense_paid_within_bill",
-                () -> testData.createExpense(user, "500", "600", "0", null));
+    void mon2AndMon8PaidAboveTheLargestAmountIsRejected() {
+        assertRejectedBy("expense_paid_range",
+                () -> testData.createExpense(user, "500", "100000000.01", "0", null));
     }
 
     /**
