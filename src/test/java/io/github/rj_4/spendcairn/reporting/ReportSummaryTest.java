@@ -201,7 +201,7 @@ class ReportSummaryTest {
                 row("2024-03-05", "HEALTH", "100.50", "100.50", "0", null),
                 row("2024-03-06", "DINING", "100.50", "100.50", "0", null),
                 row("2024-03-07", "BILLS_RECHARGES", "100.50", "100.50", "0", null),
-                row("2024-03-07", "RENT_HOME", "2000", "2000", "2000", "PENDING"),
+                row("2024-03-07", "OTHER_HOUSEHOLD", "2000", "2000", "2000", "PENDING"),
                 row("2024-03-07", "SHOPPING", "600", "0", "0", null)));
 
         assertThat(summary("")).isEqualTo(objectMapper.readTree("""
@@ -212,7 +212,7 @@ class ReportSummaryTest {
                                          {"category": "BILLS_RECHARGES", "amount": "100.50"},
                                          {"category": "DINING", "amount": "100.50"},
                                          {"category": "HEALTH", "amount": "100.50"}],
-                 "totalPaidCategories": [{"category": "RENT_HOME", "amount": "2000.00"},
+                 "totalPaidCategories": [{"category": "OTHER_HOUSEHOLD", "amount": "2000.00"},
                                          {"category": "TRAVEL", "amount": "300.00"},
                                          {"category": "BILLS_RECHARGES", "amount": "100.50"},
                                          {"category": "DINING", "amount": "100.50"},

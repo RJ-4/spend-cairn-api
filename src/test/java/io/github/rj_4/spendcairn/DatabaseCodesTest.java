@@ -91,10 +91,21 @@ class DatabaseCodesTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "GROCERIES", "DINING", "BILLS_RECHARGES", "FUEL_TRANSPORT", "SHOPPING", "ENTERTAINMENT",
-            "HEALTH", "INSURANCE", "EDUCATION", "TRAVEL", "RENT_HOME", "TAX_PAYMENTS", "OTHER"})
+            "HEALTH", "INSURANCE", "EDUCATION", "TRAVEL", "OTHER_HOUSEHOLD", "TAX_PAYMENTS", "OTHER"})
     void everyCategoryIsAccepted(String code) {
         assertThat(change(SET_CATEGORY, code)).isOne();
         assertThat(change(SET_AI_CATEGORY, code)).isOne();
+    }
+
+    /**
+     * Checks that the old code of Other household is refused in both columns (CAT-1).
+     *
+     * @throws AssertionError if it is accepted
+     */
+    @Test
+    void cat1TheOldCodeRentHomeIsRejected() {
+        assertRejectedBy("expense_category_code", () -> change(SET_CATEGORY, "RENT_HOME"));
+        assertRejectedBy("expense_ai_category_code", () -> change(SET_AI_CATEGORY, "RENT_HOME"));
     }
 
     /**

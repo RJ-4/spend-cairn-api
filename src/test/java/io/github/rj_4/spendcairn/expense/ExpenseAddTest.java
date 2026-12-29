@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 /** Adding an expense through the API: the money rules of spec section 3, the category and the defaults. */
@@ -158,33 +159,35 @@ class ExpenseAddTest extends ExpenseApiTestBase {
     }
 
     /**
-     * An expense can be added as Education and another edited to it. Both are then listed with that
+     * An expense can be added with a category and another edited to it. Both are then listed with that
      * category, found by its filter, and in the home summary (CAT-1).
      *
+     * @param category the category
      * @throws Exception if a request fails
      */
-    @Test
-    void cat1EducationIsACategoryOfAnExpense() throws Exception {
-        Map<String, Object> added = with(request(), "category", "EDUCATION");
+    @ParameterizedTest
+    @ValueSource(strings = {"EDUCATION", "OTHER_HOUSEHOLD"})
+    void cat1AnExpenseCanBeAddedOrEditedToACategory(String category) throws Exception {
+        Map<String, Object> added = with(request(), "category", category);
         Map<String, Object> edited = with(request(), "category", "DINING");
 
-        assertThat(body(201, add(added)).get("category").asString()).isEqualTo("EDUCATION");
+        assertThat(body(201, add(added)).get("category").asString()).isEqualTo(category);
         body(201, add(edited));
-        JsonNode changed = body(200, edit(edited.get("id"), Map.of("version", 0, "category", "EDUCATION")));
+        JsonNode changed = body(200, edit(edited.get("id"), Map.of("version", 0, "category", category)));
 
-        assertThat(changed.get("category").asString()).isEqualTo("EDUCATION");
-        assertThat(category(added.get("id"))).isEqualTo("EDUCATION/USER");
-        assertThat(category(edited.get("id"))).isEqualTo("EDUCATION/USER");
+        assertThat(changed.get("category").asString()).isEqualTo(category);
+        assertThat(category(added.get("id"))).isEqualTo(category + "/USER");
+        assertThat(category(edited.get("id"))).isEqualTo(category + "/USER");
         String day = "?period=CUSTOM&from=2026-01-15&to=2026-01-15";
-        JsonNode list = body(200, LocalHttp.get(port, EXPENSES + day + "&category=EDUCATION", authorization));
+        JsonNode list = body(200, LocalHttp.get(port, EXPENSES + day + "&category=" + category, authorization));
         assertThat(list.get("expenses").valueStream().map(expense -> expense.get("id").asString()))
                 .containsExactlyInAnyOrder((String) added.get("id"), (String) edited.get("id"));
         assertThat(list.get("expenses").valueStream().map(expense -> expense.get("category").asString()))
-                .containsOnly("EDUCATION");
+                .containsOnly(category);
         assertThat(list.get("totals").get("myExpenseAmount").asString()).isEqualTo("1000.00");
         JsonNode summary = body(200, LocalHttp.get(port, "/api/v1/reports/summary" + day, authorization));
         assertThat(summary.get("myExpenseCategories")).isEqualTo(objectMapper.readTree(
-                "[{\"category\": \"EDUCATION\", \"amount\": \"1000.00\"}]"));
+                "[{\"category\": \"" + category + "\", \"amount\": \"1000.00\"}]"));
     }
 
     /**
@@ -280,6 +283,7 @@ class ExpenseAddTest extends ExpenseApiTestBase {
             expectedBackAmount | "-1"
             expectedBackAmount | "500.01"
             category           | "FOOD"
+            category           | "RENT_HOME"
             category           | 3
             """)
     void exp5ARefusedFieldIsNamedAndItsValueNotRepeated(String field, String json) throws Exception {

@@ -107,6 +107,7 @@ Sections 3 to 8 of the design explain these.
 - `OtherUsersDataTest` reads the application's endpoints and fails until a new one under `/api/` is named in it. One that takes an ID of user data goes in `WITH_ID`, with a body that its owner succeeds with. Never list it under `WITHOUT_ID` to get past the test.
 - Row-level security hides a query that forgot its user filter, so the API tests cannot see it. Add each new query on `expense` to `expense/repository/ExpenseRepositoryTest`, or `reporting/repository/ReportingRepositoryTest` for a report, which run them in the owner's transaction with another user's ID.
 - To test what happens between a request's read and its write, keep another change of the row open in the test until the request waits for it, as `editWhileAnotherChangeIsOpen` in `ExpenseEditTest` does.
+- A migration that changes rows needs a test with rows of the version before: see `cat1V4MovesRentHomeExpensesToOtherHousehold` in `DatabaseMigrationTest`, which uses a schema of its own.
 - Section 12 of the design lists what else needs tests.
 
 ## Keeping this file current
