@@ -78,8 +78,8 @@ class ExpenseRequestReader {
     /**
      * Checks an edit (EXP-6): the sent values are put over the stored ones, and the expense as it would
      * then be is checked by the rules of a new one. So a refused field can be one that was not sent, such
-     * as the stored amount paid when the bill is lowered below it. A stored repayment status stays unless
-     * one is sent or nothing is expected back any more (MON-4).
+     * as the stored amount expected back when the amount paid is lowered below it. A stored repayment status
+     * stays unless one is sent or nothing is expected back any more (MON-4).
      *
      * @param stored  the expense as it is stored
      * @param changes what the caller sent
@@ -152,8 +152,8 @@ class ExpenseRequestReader {
         BigDecimal billAmount = billAmount(request.billAmount(), errors);
         BigDecimal paidAmount = request.paidAmount() == null
                 ? billAmount
-                : amountUpTo("paidAmount", request.paidAmount(), billAmount, "Must not be more than the bill amount.",
-                        errors);
+                : amountUpTo("paidAmount", request.paidAmount(), LARGEST_AMOUNT,
+                        "Must be at most " + LARGEST_AMOUNT.toPlainString() + ".", errors);
         BigDecimal expectedBackAmount = request.expectedBackAmount() == null
                 ? BigDecimal.ZERO
                 : amountUpTo("expectedBackAmount", request.expectedBackAmount(), paidAmount,
@@ -380,13 +380,14 @@ class ExpenseRequestReader {
     }
 
     /**
-     * Reads an amount that must not be more than another (MON-2, MON-3). It cannot be below 0, because
-     * a sign is refused.
+     * Reads an amount that has an upper limit: the amount paid (MON-2, MON-8) or the amount expected
+     * back (MON-3). It cannot be below 0, because a sign is refused.
      *
      * @param field   the name of the field
      * @param value   what was sent
-     * @param limit   the other amount, or null if that one was refused, which leaves this check out
-     * @param tooMuch the message if the amount is more than the other
+     * @param limit   the most it may be, or null if the amount that sets it was refused, which leaves this check
+     *                out
+     * @param tooMuch the message if the amount is more than the limit
      * @param errors  takes the message if the value is refused
      * @return the amount, or null if it is refused
      *

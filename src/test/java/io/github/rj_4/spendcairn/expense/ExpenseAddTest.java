@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 class ExpenseAddTest extends ExpenseApiTestBase {
 
     /**
-     * Cases 1 to 7 of spec section 3.2: each is stored with the own expense and the pending amount that
+     * Cases 1 to 8 of spec section 3.2: each is stored with the own expense and the pending amount that
      * the table gives.
      *
      * @param number       the number of the case
@@ -40,7 +40,8 @@ class ExpenseAddTest extends ExpenseApiTestBase {
             "4, 3000, 3000, 2000, NOT_COMING_BACK, 3000.00, 0.00",
             "5, 2000, 1800, 0, none, 1800.00, 0.00",
             "6, 1000, 900, 0, none, 900.00, 0.00",
-            "7, 600, 0, 0, none, 0.00, 0.00"})
+            "7, 600, 0, 0, none, 0.00, 0.00",
+            "8, 500, 600, 0, none, 600.00, 0.00"})
     void mon1ToMon6AcceptanceCases(int number, String bill, String paid, String expectedBack, String status,
             String myExpense, String pendingBack) throws Exception {
         Map<String, Object> request = with(with(with(request(), "billAmount", bill), "paidAmount", paid),
@@ -62,19 +63,49 @@ class ExpenseAddTest extends ExpenseApiTestBase {
     }
 
     /**
-     * Case 8 of spec section 3.2: more paid than the bill is refused, and nothing is stored (MON-2).
+     * More paid than the bill, as with a card surcharge, is stored, and counts in the own expense and in the
+     * totals of the list and of the summary (MON-2, MON-5, MON-6).
      *
      * @throws Exception if a request fails
      */
     @Test
-    void mon2Case8PaidMoreThanTheBillIsRefused() throws Exception {
-        Map<String, Object> request = with(request(), "paidAmount", "600");
+    void mon2Mon5Mon6PaidAboveTheBillCountsInTheTotals() throws Exception {
+        JsonNode expense = body(201, add(with(request(), "paidAmount", "510.50")));
 
-        JsonNode problem = body(400, add(request));
+        assertThat(expense.get("myExpenseAmount").asString()).isEqualTo("510.50");
+        String period = "?period=CUSTOM&from=2026-01-15&to=2026-01-15";
+        for (String address : List.of(EXPENSES + period, "/api/v1/reports/summary" + period)) {
+            JsonNode totals = body(200, LocalHttp.get(port, address, authorization)).get("totals");
+            assertThat(totals.get("myExpenseAmount").asString()).as(address).isEqualTo("510.50");
+            assertThat(totals.get("totalPaidAmount").asString()).as(address).isEqualTo("510.50");
+        }
+    }
 
-        assertThat(problem.get("code").asString()).isEqualTo("INVALID_EXPENSE");
-        assertThat(problem.get("errors").propertyNames()).containsExactly("paidAmount");
-        assertThat(stored(userId, request.get("id"))).isZero();
+    /**
+     * The amount expected back may be more than the bill, as long as it is at most the amount paid (MON-3).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon3ExpectedBackAboveTheBillButWithinPaidIsAccepted() throws Exception {
+        Map<String, Object> request = with(with(request(), "paidAmount", "600"), "expectedBackAmount", "550");
+
+        JsonNode expense = body(201, add(request));
+
+        assertThat(expense.get("myExpenseAmount").asString()).isEqualTo("50.00");
+        assertThat(expense.get("pendingBackAmount").asString()).isEqualTo("550.00");
+    }
+
+    /**
+     * The amount paid may be the largest amount, whatever the bill is (MON-2, MON-8).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon2AndMon8TheLargestAmountPaidIsAccepted() throws Exception {
+        JsonNode expense = body(201, add(with(request(), "paidAmount", "100000000")));
+
+        assertThat(expense.get("paidAmount").asString()).isEqualTo("100000000.00");
     }
 
     /**
@@ -278,7 +309,7 @@ class ExpenseAddTest extends ExpenseApiTestBase {
             billAmount         | "100000000.01"
             paidAmount         | 500
             paidAmount         | "-1"
-            paidAmount         | "500.01"
+            paidAmount         | "100000000.01"
             expectedBackAmount | 0
             expectedBackAmount | "-1"
             expectedBackAmount | "500.01"
