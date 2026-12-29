@@ -25,8 +25,8 @@ public enum Category {
     EDUCATION,
     /** Travel. */
     TRAVEL,
-    /** Rent and home. */
-    RENT_HOME,
+    /** Other household costs, such as rent. */
+    OTHER_HOUSEHOLD,
     /** Tax payments. */
     TAX_PAYMENTS,
     /** Everything else, and an expense without a category. */
