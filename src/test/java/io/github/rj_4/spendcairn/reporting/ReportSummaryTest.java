@@ -136,11 +136,8 @@ class ReportSummaryTest {
                 new Case("period=CURRENT_YEAR&back=0", "period=CURRENT_YEAR", "2024-01-01", "2024-03-15"),
                 earlier("period=CURRENT_YEAR&back=1", "2023-01-01", "2023-12-31"),
                 earlier("period=CURRENT_YEAR&back=2", "2022-01-01", "2022-12-31"),
-                current("period=TODAY", "2024-03-15", "2024-03-15"),
+                current("period=PREVIOUS_MONTH", "2024-02-01", "2024-02-29"),
                 current("period=LAST_YEAR", "2023-01-01", "2023-12-31"),
-                current("period=LAST_12_MONTHS", "2023-03-16", "2024-03-15"),
-                current("period=CURRENT_FINANCIAL_YEAR", "2023-04-01", "2024-03-15"),
-                current("period=LAST_FINANCIAL_YEAR", "2022-04-01", "2023-03-31"),
                 current("period=CUSTOM&from=2024-01-31&to=2024-03-01", "2024-01-31", "2024-03-01"),
                 current("period=CUSTOM&from=2024-02-29&to=2024-02-29", "2024-02-29", "2024-02-29"),
                 // Long before the first expense.
@@ -273,9 +270,8 @@ class ReportSummaryTest {
         "period=CUSTOM", "period=CUSTOM&from=2024-01-02&to=2024-01-01",
         "period=CUSTOM&from=2024-01-01&to=2024-01-31&to=2024-01-31",
         "back=", "back", "back=-1", "back=%2B1", "back=1.0", "back=sentvalue", "back=10000", "back=%D9%A1",
-        "back=1&back=1", "back=1,1", "period=TODAY&back=0", "period=LAST_YEAR&back=1",
-        "period=LAST_12_MONTHS&back=1", "period=CURRENT_FINANCIAL_YEAR&back=1",
-        "period=LAST_FINANCIAL_YEAR&back=1", "period=CUSTOM&from=2024-01-01&to=2024-01-31&back=0",
+        "back=1&back=1", "back=1,1", "period=PREVIOUS_MONTH&back=0", "period=LAST_YEAR&back=1",
+        "period=PREVIOUS_MONTH&back=1", "period=CUSTOM&from=2024-01-01&to=2024-01-31&back=0",
         "period=CURRENT_YEAR&back=2025", "period=CURRENT_YEAR&back=9999"
     })
     void home1ABadParameterIsRefused(String query) throws Exception {
