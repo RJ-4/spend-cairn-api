@@ -18,7 +18,7 @@ import java.util.List;
  *                 {@code from}. Required with {@code CUSTOM} and refused with another period.
  * @param category optional, and may be sent more than once, meaning any of them: {@code GROCERIES},
  *                 {@code DINING}, {@code BILLS_RECHARGES}, {@code FUEL_TRANSPORT}, {@code SHOPPING},
- *                 {@code ENTERTAINMENT}, {@code HEALTH}, {@code INSURANCE}, {@code TRAVEL},
+ *                 {@code ENTERTAINMENT}, {@code HEALTH}, {@code INSURANCE}, {@code EDUCATION}, {@code TRAVEL},
  *                 {@code RENT_HOME}, {@code TAX_PAYMENTS} or {@code OTHER}. If not sent, all categories.
  * @param cursor   optional: the {@code nextCursor} of the previous answer, as it was given. If not sent,
  *                 the first page.

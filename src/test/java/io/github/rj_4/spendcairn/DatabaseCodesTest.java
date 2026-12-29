@@ -91,7 +91,7 @@ class DatabaseCodesTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "GROCERIES", "DINING", "BILLS_RECHARGES", "FUEL_TRANSPORT", "SHOPPING", "ENTERTAINMENT",
-            "HEALTH", "INSURANCE", "TRAVEL", "RENT_HOME", "TAX_PAYMENTS", "OTHER"})
+            "HEALTH", "INSURANCE", "EDUCATION", "TRAVEL", "RENT_HOME", "TAX_PAYMENTS", "OTHER"})
     void everyCategoryIsAccepted(String code) {
         assertThat(change(SET_CATEGORY, code)).isOne();
         assertThat(change(SET_AI_CATEGORY, code)).isOne();

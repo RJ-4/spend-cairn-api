@@ -158,6 +158,36 @@ class ExpenseAddTest extends ExpenseApiTestBase {
     }
 
     /**
+     * An expense can be added as Education and another edited to it. Both are then listed with that
+     * category, found by its filter, and in the home summary (CAT-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void cat1EducationIsACategoryOfAnExpense() throws Exception {
+        Map<String, Object> added = with(request(), "category", "EDUCATION");
+        Map<String, Object> edited = with(request(), "category", "DINING");
+
+        assertThat(body(201, add(added)).get("category").asString()).isEqualTo("EDUCATION");
+        body(201, add(edited));
+        JsonNode changed = body(200, edit(edited.get("id"), Map.of("version", 0, "category", "EDUCATION")));
+
+        assertThat(changed.get("category").asString()).isEqualTo("EDUCATION");
+        assertThat(category(added.get("id"))).isEqualTo("EDUCATION/USER");
+        assertThat(category(edited.get("id"))).isEqualTo("EDUCATION/USER");
+        String day = "?period=CUSTOM&from=2026-01-15&to=2026-01-15";
+        JsonNode list = body(200, LocalHttp.get(port, EXPENSES + day + "&category=EDUCATION", authorization));
+        assertThat(list.get("expenses").valueStream().map(expense -> expense.get("id").asString()))
+                .containsExactlyInAnyOrder((String) added.get("id"), (String) edited.get("id"));
+        assertThat(list.get("expenses").valueStream().map(expense -> expense.get("category").asString()))
+                .containsOnly("EDUCATION");
+        assertThat(list.get("totals").get("myExpenseAmount").asString()).isEqualTo("1000.00");
+        JsonNode summary = body(200, LocalHttp.get(port, "/api/v1/reports/summary" + day, authorization));
+        assertThat(summary.get("myExpenseCategories")).isEqualTo(objectMapper.readTree(
+                "[{\"category\": \"EDUCATION\", \"amount\": \"1000.00\"}]"));
+    }
+
+    /**
      * The description is trimmed, blank notes are stored as none, and both take text in any script, up to
      * 200 and 1000 characters as PostgreSQL counts them.
      *

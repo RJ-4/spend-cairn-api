@@ -21,6 +21,8 @@ public enum Category {
     HEALTH,
     /** Insurance. */
     INSURANCE,
+    /** Education. */
+    EDUCATION,
     /** Travel. */
     TRAVEL,
     /** Rent and home. */
