@@ -8,10 +8,9 @@ import java.util.List;
  * parameter other than the category that is sent twice arrives joined by a comma, which the service
  * refuses.
  *
- * @param period   optional: {@code TODAY}, {@code WEEK}, {@code CURRENT_MONTH}, {@code CURRENT_YEAR},
- *                 {@code LAST_YEAR}, {@code LAST_12_MONTHS}, {@code CURRENT_FINANCIAL_YEAR},
- *                 {@code LAST_FINANCIAL_YEAR} or {@code CUSTOM}. If not sent, the current month up to
- *                 today in India.
+ * @param period   optional: {@code WEEK}, {@code CURRENT_MONTH}, {@code PREVIOUS_MONTH},
+ *                 {@code CURRENT_YEAR}, {@code LAST_YEAR} or {@code CUSTOM}. If not sent, the current month
+ *                 up to today in India.
  * @param from     the first day of a custom period, included, as {@code yyyy-MM-dd}. Required with
  *                 {@code CUSTOM} and refused with another period.
  * @param to       the last day of a custom period, included, as {@code yyyy-MM-dd}, not before

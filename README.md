@@ -152,7 +152,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 
 | Parameter | Values |
 |---|---|
-| `period` | `TODAY`, `WEEK`, `CURRENT_MONTH` (when not sent), `CURRENT_YEAR`, `LAST_YEAR`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR`, `LAST_FINANCIAL_YEAR` or `CUSTOM` |
+| `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |

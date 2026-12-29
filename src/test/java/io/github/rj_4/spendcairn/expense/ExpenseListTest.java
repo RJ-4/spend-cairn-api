@@ -98,14 +98,11 @@ class ExpenseListTest extends ExpenseApiTestBase {
      */
     @ParameterizedTest
     @CsvSource({
-        "period=TODAY, 2026-12-23, 2026-12-23",
         "period=WEEK, 2026-12-21, 2026-12-27",
         "period=CURRENT_MONTH, 2026-12-01, 2026-12-23",
+        "period=PREVIOUS_MONTH, 2026-11-01, 2026-11-30",
         "period=CURRENT_YEAR, 2026-01-01, 2026-12-23",
         "period=LAST_YEAR, 2025-01-01, 2025-12-31",
-        "period=LAST_12_MONTHS, 2025-12-24, 2026-12-23",
-        "period=CURRENT_FINANCIAL_YEAR, 2026-04-01, 2026-12-23",
-        "period=LAST_FINANCIAL_YEAR, 2025-04-01, 2026-03-31",
         "period=CUSTOM&from=2028-02-29&to=2028-02-29, 2028-02-29, 2028-02-29",
         "period=CUSTOM&from=2026-01-31&to=2026-03-01, 2026-01-31, 2026-03-01"
     })
@@ -127,7 +124,7 @@ class ExpenseListTest extends ExpenseApiTestBase {
 
     /**
      * The list follows the date in India, which turns at 18:30 in UTC. Here that is also the end of a
-     * month and of a financial year.
+     * month.
      *
      * @throws Exception if a request fails
      */
@@ -138,13 +135,11 @@ class ExpenseListTest extends ExpenseApiTestBase {
 
         moveTo(Instant.parse("2026-03-31T18:29:59Z"));
         assertThat(ids(list(""))).containsExactly(march);
-        assertThat(ids(list("?period=CURRENT_FINANCIAL_YEAR"))).containsExactly(march);
-        assertThat(ids(list("?period=LAST_FINANCIAL_YEAR"))).isEmpty();
+        assertThat(ids(list("?period=PREVIOUS_MONTH"))).isEmpty();
 
         moveTo(Instant.parse("2026-03-31T18:30:00Z"));
         assertThat(ids(list(""))).containsExactly(april);
-        assertThat(ids(list("?period=CURRENT_FINANCIAL_YEAR"))).containsExactly(april);
-        assertThat(ids(list("?period=LAST_FINANCIAL_YEAR"))).containsExactly(march);
+        assertThat(ids(list("?period=PREVIOUS_MONTH"))).containsExactly(march);
     }
 
     /**
@@ -424,9 +419,9 @@ class ExpenseListTest extends ExpenseApiTestBase {
      */
     @ParameterizedTest
     @ValueSource(strings = {
-        "period=", "period", "period=sentvalue", "period=TODAY&period=WEEK", "period=TODAY&period=TODAY",
-        "period=TODAY,WEEK", "period=%00", "period=%F0%9F%98%80",
-        "from=2026-01-01", "period=TODAY&to=2026-01-01", "period=CUSTOM", "period=CUSTOM&from=2026-01-01",
+        "period=", "period", "period=sentvalue", "period=WEEK&period=CURRENT_MONTH", "period=WEEK&period=WEEK",
+        "period=WEEK,WEEK", "period=%00", "period=%F0%9F%98%80",
+        "from=2026-01-01", "period=WEEK&to=2026-01-01", "period=CUSTOM", "period=CUSTOM&from=2026-01-01",
         "period=CUSTOM&from=2026-01-02&to=2026-01-01", "period=CUSTOM&from=2026-02-30&to=2026-03-01",
         "period=CUSTOM&from=%2B999999999-12-31&to=%2B999999999-12-31",
         "period=CUSTOM&from=2026-01-01&to=999999999999999999999999",
@@ -515,7 +510,7 @@ class ExpenseListTest extends ExpenseApiTestBase {
     @ParameterizedTest
     @ValueSource(strings = {
         "category%5B0%5D=HEALTH", "category%5B%5D=HEALTH", "category%5B1000%5D=HEALTH", "category.x=1",
-        "period.x=1", "period%5B0%5D=TODAY", "%21period=TODAY", "%21category=HEALTH"
+        "period.x=1", "period%5B0%5D=WEEK", "%21period=WEEK", "%21category=HEALTH"
     })
     void list2ANameThatOnlyLooksKnownIsIgnored(String query) throws Exception {
         UUID id = insert("2026-12-10", "DINING", ADDED);

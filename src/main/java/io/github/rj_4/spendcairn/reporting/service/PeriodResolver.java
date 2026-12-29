@@ -74,12 +74,7 @@ public class PeriodResolver {
         }
         int steps = back == null ? 0 : steps(known, back);
         LocalDate today = ClockConfig.todayInIndia(clock);
-        // The financial year starts on 1 April.
-        LocalDate financialYear = LocalDate.of(
-                today.getMonth().getValue() >= Month.APRIL.getValue() ? today.getYear() : today.getYear() - 1,
-                Month.APRIL, 1);
         DateRange range = switch (known) {
-            case TODAY -> new DateRange(today, today);
             case WEEK -> {
                 LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(steps);
                 yield new DateRange(monday, monday.plusDays(6));
@@ -88,16 +83,16 @@ public class PeriodResolver {
                 LocalDate first = today.withDayOfMonth(1).minusMonths(steps);
                 yield new DateRange(first, steps == 0 ? today : first.with(TemporalAdjusters.lastDayOfMonth()));
             }
+            case PREVIOUS_MONTH -> {
+                LocalDate first = today.withDayOfMonth(1).minusMonths(1);
+                yield new DateRange(first, first.with(TemporalAdjusters.lastDayOfMonth()));
+            }
             case CURRENT_YEAR -> {
                 LocalDate first = today.withDayOfYear(1).minusYears(steps);
                 yield new DateRange(first, steps == 0 ? today : first.with(TemporalAdjusters.lastDayOfYear()));
             }
             case LAST_YEAR -> new DateRange(LocalDate.of(today.getYear() - 1, Month.JANUARY, 1),
                     LocalDate.of(today.getYear() - 1, Month.DECEMBER, 31));
-            // A year before 29 February is 28 February, so that period starts on 1 March.
-            case LAST_12_MONTHS -> new DateRange(today.minusYears(1).plusDays(1), today);
-            case CURRENT_FINANCIAL_YEAR -> new DateRange(financialYear, today);
-            case LAST_FINANCIAL_YEAR -> new DateRange(financialYear.minusYears(1), financialYear.minusDays(1));
             case CUSTOM -> custom(from, to);
         };
         // A date has a year of 4 digits, and PostgreSQL cannot take one that is thousands of years before.

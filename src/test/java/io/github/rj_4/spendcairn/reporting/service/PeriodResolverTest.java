@@ -32,21 +32,18 @@ class PeriodResolverTest {
      */
     @ParameterizedTest
     @CsvSource({
-        "TODAY, 2026-12-23, 2026-12-23",
         "WEEK, 2026-12-21, 2026-12-27",
         "CURRENT_MONTH, 2026-12-01, 2026-12-23",
+        "PREVIOUS_MONTH, 2026-11-01, 2026-11-30",
         "CURRENT_YEAR, 2026-01-01, 2026-12-23",
-        "LAST_YEAR, 2025-01-01, 2025-12-31",
-        "LAST_12_MONTHS, 2025-12-24, 2026-12-23",
-        "CURRENT_FINANCIAL_YEAR, 2026-04-01, 2026-12-23",
-        "LAST_FINANCIAL_YEAR, 2025-04-01, 2026-03-31"
+        "LAST_YEAR, 2025-01-01, 2025-12-31"
     })
     void list2EachPeriodMeansWhatTheSpecificationSays(String period, LocalDate from, LocalDate to) {
         assertThat(at("2026-12-23T06:00:00Z").resolve(period, null, null)).isEqualTo(new DateRange(from, to));
     }
 
     /**
-     * Month ends, 29 February, 31 March and 1 April, and the first and last day of a year and of a week.
+     * Month ends, the month before, 29 February, and the first and last day of a year and of a week.
      * Noon in India on the given day.
      *
      * @param today  the date in India
@@ -63,27 +60,26 @@ class PeriodResolverTest {
         "2026-04-30, CURRENT_MONTH, 2026-04-01, 2026-04-30",
         "2026-02-28, CURRENT_MONTH, 2026-02-01, 2026-02-28",
         "2026-05-01, CURRENT_MONTH, 2026-05-01, 2026-05-01",
-        // 29 February, and the days around it in the last 12 months.
-        "2028-02-29, TODAY, 2028-02-29, 2028-02-29",
+        // The month before January is December of the year before.
+        "2026-01-01, PREVIOUS_MONTH, 2025-12-01, 2025-12-31",
+        "2026-01-31, PREVIOUS_MONTH, 2025-12-01, 2025-12-31",
+        // The month before March is February, with 29 days in a leap year.
+        "2028-03-01, PREVIOUS_MONTH, 2028-02-01, 2028-02-29",
+        "2028-03-31, PREVIOUS_MONTH, 2028-02-01, 2028-02-29",
+        "2026-03-01, PREVIOUS_MONTH, 2026-02-01, 2026-02-28",
+        "2026-03-31, PREVIOUS_MONTH, 2026-02-01, 2026-02-28",
+        // From the 31st of a month, also when the month before is shorter.
+        "2026-05-31, PREVIOUS_MONTH, 2026-04-01, 2026-04-30",
+        "2026-08-31, PREVIOUS_MONTH, 2026-07-01, 2026-07-31",
+        "2026-12-31, PREVIOUS_MONTH, 2026-11-01, 2026-11-30",
+        // 29 February.
         "2028-02-29, CURRENT_MONTH, 2028-02-01, 2028-02-29",
-        "2028-02-29, LAST_12_MONTHS, 2027-03-01, 2028-02-29",
-        "2028-02-28, LAST_12_MONTHS, 2027-03-01, 2028-02-28",
-        "2028-03-01, LAST_12_MONTHS, 2027-03-02, 2028-03-01",
-        "2029-02-28, LAST_12_MONTHS, 2028-02-29, 2029-02-28",
-        "2029-03-01, LAST_12_MONTHS, 2028-03-02, 2029-03-01",
-        "2028-02-29, LAST_FINANCIAL_YEAR, 2026-04-01, 2027-03-31",
+        "2028-02-29, PREVIOUS_MONTH, 2028-01-01, 2028-01-31",
         "2028-02-29, LAST_YEAR, 2027-01-01, 2027-12-31",
-        // The financial year turns between 31 March and 1 April.
-        "2026-03-31, CURRENT_FINANCIAL_YEAR, 2025-04-01, 2026-03-31",
-        "2026-03-31, LAST_FINANCIAL_YEAR, 2024-04-01, 2025-03-31",
-        "2026-04-01, CURRENT_FINANCIAL_YEAR, 2026-04-01, 2026-04-01",
-        "2026-04-01, LAST_FINANCIAL_YEAR, 2025-04-01, 2026-03-31",
-        "2026-01-01, CURRENT_FINANCIAL_YEAR, 2025-04-01, 2026-01-01",
         // The first and last day of a year.
         "2026-01-01, CURRENT_YEAR, 2026-01-01, 2026-01-01",
         "2026-01-01, LAST_YEAR, 2025-01-01, 2025-12-31",
         "2026-12-31, CURRENT_YEAR, 2026-01-01, 2026-12-31",
-        "2026-12-31, LAST_12_MONTHS, 2026-01-01, 2026-12-31",
         // A week runs from Monday to Sunday, also over the end of a year.
         "2026-12-21, WEEK, 2026-12-21, 2026-12-27",
         "2026-12-27, WEEK, 2026-12-21, 2026-12-27",
@@ -106,12 +102,11 @@ class PeriodResolverTest {
      */
     @ParameterizedTest
     @CsvSource({
-        "2026-03-31T18:29:59.999999Z, TODAY, 2026-03-31, 2026-03-31",
-        "2026-03-31T18:30:00Z, TODAY, 2026-04-01, 2026-04-01",
+        "2026-03-31T18:29:59.999999Z, CURRENT_MONTH, 2026-03-01, 2026-03-31",
         "2026-03-31T18:29:59Z, CURRENT_MONTH, 2026-03-01, 2026-03-31",
         "2026-03-31T18:30:00Z, CURRENT_MONTH, 2026-04-01, 2026-04-01",
-        "2026-03-31T18:29:59Z, CURRENT_FINANCIAL_YEAR, 2025-04-01, 2026-03-31",
-        "2026-03-31T18:30:00Z, CURRENT_FINANCIAL_YEAR, 2026-04-01, 2026-04-01",
+        "2026-03-31T18:29:59Z, PREVIOUS_MONTH, 2026-02-01, 2026-02-28",
+        "2026-03-31T18:30:00Z, PREVIOUS_MONTH, 2026-03-01, 2026-03-31",
         "2026-12-31T18:29:59Z, CURRENT_YEAR, 2026-01-01, 2026-12-31",
         "2026-12-31T18:30:00Z, CURRENT_YEAR, 2027-01-01, 2027-01-01",
         // Sunday night turns into the Monday of the next week.
@@ -214,12 +209,9 @@ class PeriodResolverTest {
      */
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
-        "TODAY, 0",
-        "TODAY, 1",
+        "PREVIOUS_MONTH, 0",
+        "PREVIOUS_MONTH, 1",
         "LAST_YEAR, 1",
-        "LAST_12_MONTHS, 1",
-        "CURRENT_FINANCIAL_YEAR, 1",
-        "LAST_FINANCIAL_YEAR, 0",
         "CUSTOM, 0",
         "WEEK, ''",
         "WEEK, -1",
@@ -273,7 +265,9 @@ class PeriodResolverTest {
      * Throws no exceptions.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"", " ", "today", "TODAY ", "MONTH", "TODAY,WEEK", "1"})
+    @ValueSource(strings = {"", " ", "week", "WEEK ", "MONTH", "WEEK,WEEK", "1",
+        // Periods that the list had before.
+        "TODAY", "LAST_12_MONTHS", "CURRENT_FINANCIAL_YEAR", "LAST_FINANCIAL_YEAR"})
     void list2AnUnknownPeriodIsRefused(String period) {
         assertRefused(period, null, null);
     }
@@ -303,7 +297,7 @@ class PeriodResolverTest {
         "CUSTOM, -0001-01-01, 2026-12-31",
         "CUSTOM, 2026-01-01, +10000-01-01",
         "CUSTOM, '', 2026-12-31",
-        "TODAY, 2026-01-01, null",
+        "PREVIOUS_MONTH, 2026-01-01, null",
         "LAST_YEAR, null, 2026-01-01",
         "null, 2026-01-01, 2026-01-02"
     })

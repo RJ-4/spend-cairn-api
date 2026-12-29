@@ -360,7 +360,7 @@ class SafeLogsTest {
 
         for (String query : List.of("period=" + plant("Period"), "period=CUSTOM&from=" + plant("From") + "&to="
                 + plant("To"), "from=" + plant("FromAlone"), "category=" + plant("Category"),
-                "cursor=" + plant("Cursor"), "period=TODAY&period=" + plant("Repeated"),
+                "cursor=" + plant("Cursor"), "period=WEEK&period=" + plant("Repeated"),
                 plant("ParameterName") + "=" + plant("ParameterValue") + "&period=" + plant("Beside"))) {
             assertStatus(400, LocalHttp.get(port, EXPENSES + "?" + query, authorization));
         }
@@ -401,7 +401,7 @@ class SafeLogsTest {
 
         for (String query : List.of("period=" + plant("SummaryPeriod"), "period=CUSTOM&from="
                 + plant("SummaryFrom") + "&to=" + plant("SummaryTo"), "back=" + plant("Back"),
-                "back=1&back=" + plant("RepeatedBack"), "period=TODAY&back=" + plant("BackOfToday"))) {
+                "back=1&back=" + plant("RepeatedBack"), "period=LAST_YEAR&back=" + plant("BackOfLastYear"))) {
             assertStatus(400, LocalHttp.get(port, summary + "?" + query, authorization));
         }
 
