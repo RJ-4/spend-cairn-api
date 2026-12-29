@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.expense.mapper;
 
+import io.github.rj_4.spendcairn.common.AmountText;
 import io.github.rj_4.spendcairn.expense.dto.response.DayTotalResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
@@ -56,13 +57,13 @@ public interface ExpenseResponseMapper {
     ExpenseListResponse list(ExpensePage page);
 
     /**
-     * Writes an amount as text with exactly 2 decimals. It never rounds.
+     * Writes an amount as {@link AmountText} does: with exactly 2 decimals, never rounded.
      *
      * @param amount the amount
      * @return the text, such as {@code 500.00}
      * @throws ArithmeticException if the amount has more than 2 decimals
      */
     default String text(BigDecimal amount) {
-        return amount.setScale(2).toPlainString();
+        return AmountText.of(amount);
     }
 }

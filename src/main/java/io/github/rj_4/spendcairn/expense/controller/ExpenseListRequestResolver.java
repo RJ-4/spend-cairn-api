@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.expense.controller;
 
+import io.github.rj_4.spendcairn.common.QueryParameters;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
 import java.util.List;
 import org.springframework.context.annotation.Configuration;
@@ -61,22 +62,8 @@ class ExpenseListRequestResolver implements HandlerMethodArgumentResolver, WebMv
     public ExpenseListRequest resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
             NativeWebRequest request, WebDataBinderFactory binderFactory) {
         String[] category = request.getParameterValues("category");
-        return new ExpenseListRequest(joined(request, "period"), joined(request, "from"), joined(request, "to"),
-                category == null ? null : List.of(category), joined(request, "cursor"));
-    }
-
-    /**
-     * Gives the text of a parameter that may be sent once.
-     *
-     * @param request the request
-     * @param name    the name of the parameter
-     * @return the value, or every value joined by a comma if it was sent more than once, which no check
-     *         of the service takes, or null if it was not sent
-     *
-     * Throws no exceptions of its own, as {@link #resolveArgument} says.
-     */
-    private static String joined(NativeWebRequest request, String name) {
-        String[] values = request.getParameterValues(name);
-        return values == null ? null : String.join(",", values);
+        return new ExpenseListRequest(QueryParameters.single(request, "period"),
+                QueryParameters.single(request, "from"), QueryParameters.single(request, "to"),
+                category == null ? null : List.of(category), QueryParameters.single(request, "cursor"));
     }
 }

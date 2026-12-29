@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.reporting.repository;
 
+import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
@@ -22,6 +23,12 @@ public class ReportingRepository {
             SELECT coalesce(sum(my_expense_amount), 0), coalesce(sum(paid_amount), 0),
                    coalesce(sum(pending_back_amount), 0)
             """;
+
+    private static final String CATEGORY_TOTALS = """
+            SELECT category, sum(my_expense_amount), sum(paid_amount), sum(pending_back_amount)
+            """;
+
+    private static final String BY_CATEGORY = "GROUP BY category";
 
     private static final String DAY_TOTALS = """
             SELECT expense_date, sum(my_expense_amount)
@@ -68,6 +75,22 @@ public class ReportingRepository {
                 .query((row, number) -> new Totals(row.getBigDecimal(1), row.getBigDecimal(2),
                         row.getBigDecimal(3)))
                 .single();
+    }
+
+    /**
+     * Adds up the expenses of a user in each category of a period, in one statement, so that all the sums
+     * are of the same moment.
+     *
+     * @param userId the user of the session
+     * @param range  the first and last expense date, both included
+     * @return one entry for each category that has an expense, in no particular order
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public List<CategoryTotals> categoryTotals(UUID userId, DateRange range) {
+        return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of())
+                .query((row, number) -> new CategoryTotals(row.getString(1),
+                        new Totals(row.getBigDecimal(2), row.getBigDecimal(3), row.getBigDecimal(4))))
+                .list();
     }
 
     /**
