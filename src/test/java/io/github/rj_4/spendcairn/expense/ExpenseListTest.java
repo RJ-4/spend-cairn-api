@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.rj_4.spendcairn.LocalHttp;
 import io.github.rj_4.spendcairn.auth.MovableClock;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +18,10 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,8 +32,8 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The list of expenses through the API: periods, categories, totals, day totals and pages (LIST-2 to
- * LIST-5). Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
+ * The list of expenses through the API: periods, categories, search, totals, day totals and pages (LIST-2 to
+ * LIST-6). Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
  * database, so that a test can say when each was added.
  */
 class ExpenseListTest extends ExpenseApiTestBase {
@@ -552,6 +555,186 @@ class ExpenseListTest extends ExpenseApiTestBase {
 
             assertThat(status).isEqualTo("HTTP/1.1 " + expected);
         }
+    }
+
+    /**
+     * Every word of the search is somewhere in the description, in any order and whatever its capitals.
+     * Spaces around and between the words make no difference, and neither does a part of a word.
+     *
+     * @param search  what is searched for, as it is written in the address
+     * @param matches the descriptions that match, joined by semicolons
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "none", value = {
+        "swiggy | Swiggy dinner;Dinner from SWIGGY",
+        "dinner%20swiggy | Swiggy dinner;Dinner from SWIGGY",
+        "%20%20SwIgGy%09%C2%A0din%20%20 | Swiggy dinner;Dinner from SWIGGY",
+        "swiggy%20lunch | none",
+        "wig | Swiggy dinner;Dinner from SWIGGY",
+        "%20%20 | Swiggy dinner;Dinner from SWIGGY;Lunch",
+        "'' | Swiggy dinner;Dinner from SWIGGY;Lunch"
+    })
+    void list6EveryWordIsFoundInAnyOrderWhateverItsCapitals(String search, String matches) throws Exception {
+        for (String description : List.of("Swiggy dinner", "Dinner from SWIGGY", "Lunch")) {
+            describe(insert("2026-12-10", "DINING", ADDED), description);
+        }
+
+        assertThat(descriptions(list("?search=" + search))).containsExactlyInAnyOrder(
+                matches == null ? new String[0] : matches.split(";"));
+    }
+
+    /**
+     * The characters that a database pattern reads as something else are taken as they are, and a comma
+     * does not split the search.
+     *
+     * @param search what is searched for, as it is written in the address
+     * @param match  the only description that matches
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "%25 | Offer 50% off",
+        "_ | file_name",
+        "%5C | back\\slash",
+        "a%2Cb | a,b",
+        "%27 | Ravi's share"
+    })
+    void list6SpecialCharactersAreOrdinary(String search, String match) throws Exception {
+        for (String description : List.of("Offer 50% off", "file_name", "back\\slash", "a,b", "Ravi's share",
+                "filename a b")) {
+            describe(insert("2026-12-10", "OTHER", ADDED), description);
+        }
+
+        assertThat(descriptions(list("?search=" + search))).containsExactly(match);
+    }
+
+    /**
+     * The search works with the period and the categories, and the totals and day totals count only what
+     * it finds, on every page. Another user's expenses with the same word count in none of them.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list6TotalsAndDaysFollowTheSearchOnEveryPage() throws Exception {
+        for (int number = 0; number < 35; number++) {
+            describe(insert("2026-12-10", "DINING", ADDED), "Swiggy order");
+            describe(insert("2026-12-10", "DINING", ADDED), "Something else");
+        }
+        describe(insert("2026-12-09", "HEALTH", ADDED), "Swiggy medicines");
+        describe(insert("2026-11-09", "DINING", ADDED), "Swiggy last month");
+        UUID other = testData.createUser();
+        UUID theirs = insert(other, "2026-12-10", "DINING", "900", "900", "0", null, ADDED);
+        userTransaction.execute(other, () -> jdbcTemplate.update(
+                "UPDATE expense SET description = 'Swiggy' WHERE id = ?", theirs));
+
+        JsonNode first = list(DECEMBER + "&search=swiggy");
+        JsonNode second = list(DECEMBER + "&search=swiggy&cursor=" + first.get("nextCursor").asString());
+
+        assertThat(ids(first)).hasSize(30);
+        assertThat(ids(second)).hasSize(6);
+        assertThat(totals(first)).containsExactly("3600.00", "3600.00", "0.00");
+        assertThat(totals(second)).containsExactly("3600.00", "3600.00", "0.00");
+        assertThat(days(first)).containsExactly("2026-12-10 3500.00");
+        assertThat(days(second)).containsExactly("2026-12-10 3500.00", "2026-12-09 100.00");
+        assertThat(totals(list(DECEMBER + "&search=swiggy&category=HEALTH")))
+                .containsExactly("100.00", "100.00", "0.00");
+        assertThat(totals(list("?period=ALL_TIME&search=swiggy"))).containsExactly("3700.00", "3700.00", "0.00");
+    }
+
+    /**
+     * For random amounts, descriptions and dates, the totals of a search equal the sum of the expenses on
+     * all its pages, and each day's total the sum of those of that day.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list6Mon10TotalsEqualTheSumOfAllPages() throws Exception {
+        Random random = new Random(170);
+        for (int number = 0; number < 120; number++) {
+            int paid = random.nextInt(100_000);
+            int back = random.nextInt(paid + 1);
+            UUID id = insert(userId, "2026-12-" + (10 + random.nextInt(4)), "OTHER", "1000",
+                    BigDecimal.valueOf(paid, 2).toPlainString(), BigDecimal.valueOf(back, 2).toPlainString(),
+                    back == 0 ? null : "PENDING", ADDED.plusSeconds(number));
+            describe(id, random.nextBoolean() ? "Tea stall " + number : "Bus " + number);
+        }
+
+        BigDecimal mine = BigDecimal.ZERO;
+        BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal pending = BigDecimal.ZERO;
+        Map<String, BigDecimal> byDay = new LinkedHashMap<>();
+        Map<String, String> daysShown = new LinkedHashMap<>();
+        List<JsonNode> pages = new ArrayList<>();
+        String cursor = "";
+        while (cursor != null) {
+            JsonNode page = list(DECEMBER + "&search=tea" + cursor);
+            pages.add(page);
+            for (JsonNode expense : page.get("expenses")) {
+                BigDecimal own = new BigDecimal(expense.get("myExpenseAmount").asString());
+                mine = mine.add(own);
+                paid = paid.add(new BigDecimal(expense.get("paidAmount").asString()));
+                pending = pending.add(new BigDecimal(expense.get("pendingBackAmount").asString()));
+                byDay.merge(expense.get("date").asString(), own, BigDecimal::add);
+            }
+            page.get("days").forEach(day -> daysShown.put(day.get("date").asString(),
+                    day.get("myExpenseAmount").asString()));
+            cursor = page.get("nextCursor").isNull() ? null : "&cursor=" + page.get("nextCursor").asString();
+        }
+
+        assertThat(pages).hasSizeGreaterThan(1);
+        for (JsonNode page : pages) {
+            assertThat(totals(page)).containsExactly(mine.toPlainString(), paid.toPlainString(),
+                    pending.toPlainString());
+        }
+        assertThat(daysShown).hasSameSizeAs(byDay);
+        byDay.forEach((date, total) -> assertThat(daysShown.get(date)).isEqualTo(total.toPlainString()));
+    }
+
+    /**
+     * A search of 200 characters is taken, also of characters that Java counts twice. A longer one, one
+     * that the database cannot store and a second one are refused with a fixed text.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list6ABadSearchIsRefused() throws Exception {
+        assertThat(ids(list("?search=" + "a".repeat(200)))).isEmpty();
+        assertThat(ids(list("?search=" + "%F0%9F%98%80".repeat(200)))).isEmpty();
+
+        for (String query : List.of("search=" + "a".repeat(201), "search=sentvalue%00", "search=a&search=sentvalue",
+                "search=&search=")) {
+            JsonNode refusal = body(400, LocalHttp.get(port, EXPENSES + "?" + query, authorization));
+
+            assertThat(refusal.get("code").asString()).isEqualTo("INVALID_REQUEST");
+            assertThat(refusal.get("detail").asString()).doesNotContain("sentvalue", "aaa");
+        }
+    }
+
+    /**
+     * Sets the description of an expense of the test's user.
+     *
+     * @param id          the ID of the expense
+     * @param description the description
+     * @throws org.springframework.dao.DataAccessException if the database refuses the change
+     */
+    private void describe(UUID id, String description) {
+        userTransaction.execute(userId,
+                () -> jdbcTemplate.update("UPDATE expense SET description = ? WHERE id = ?", description, id));
+    }
+
+    /**
+     * Gives the descriptions of the expenses of an answer.
+     *
+     * @param list the body of the answer
+     * @return the descriptions, in the order of the list
+     *
+     * Throws no exceptions.
+     */
+    private static List<String> descriptions(JsonNode list) {
+        List<String> descriptions = new ArrayList<>();
+        list.get("expenses").forEach(expense -> descriptions.add(expense.get("description").asString()));
+        return descriptions;
     }
 
     /**

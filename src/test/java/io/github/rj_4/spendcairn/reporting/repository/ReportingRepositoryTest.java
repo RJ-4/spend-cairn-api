@@ -7,6 +7,7 @@ import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
+import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.time.LocalDate;
 import java.util.List;
@@ -62,8 +63,8 @@ class ReportingRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
-                assertThat(amounts(reportingRepository.totals(other, year, categories))).containsExactly("0", "0", "0");
-                assertThat(amounts(reportingRepository.totals(owner, year, categories)))
+                assertThat(amounts(reportingRepository.totals(other, year, categories, DescriptionSearch.NONE))).containsExactly("0", "0", "0");
+                assertThat(amounts(reportingRepository.totals(owner, year, categories, DescriptionSearch.NONE)))
                         .containsExactly("300", "500", "200");
             }
             return null;
@@ -90,15 +91,15 @@ class ReportingRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
-                assertThat(reportingRepository.dayTotals(other, year, categories, asked)).isEmpty();
-                List<DayTotal> days = reportingRepository.dayTotals(owner, year, categories, asked);
+                assertThat(reportingRepository.dayTotals(other, year, categories, DescriptionSearch.NONE, asked)).isEmpty();
+                List<DayTotal> days = reportingRepository.dayTotals(owner, year, categories, DescriptionSearch.NONE, asked);
                 assertThat(days).extracting(DayTotal::date).containsExactly(day);
                 assertThat(days.getFirst().myExpenseAmount()).isEqualByComparingTo("300.50");
             }
-            assertThat(reportingRepository.dayTotals(owner, year, List.of("DINING"), asked)).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, later, List.of(), asked)).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, year, List.of(), List.of(day.plusDays(1)))).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, year, List.of(), List.of())).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of("DINING"), DescriptionSearch.NONE, asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, later, List.of(), DescriptionSearch.NONE, asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, List.of(day.plusDays(1)))).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, List.of())).isEmpty();
             return null;
         });
     }

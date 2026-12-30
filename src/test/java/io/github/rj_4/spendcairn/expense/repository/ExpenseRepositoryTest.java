@@ -10,9 +10,10 @@ import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.EnumSet;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -66,8 +67,11 @@ class ExpenseRepositoryTest {
         userTransaction.execute(owner, () -> {
             assertThat(expenseRepository.findByIdAndUserId(id, other)).as("find").isEmpty();
             DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
-            assertThat(expenseRepository.findPage(other, year, EnumSet.allOf(Category.class),
+            assertThat(expenseRepository.findPage(other, year, List.of("OTHER"), DescriptionSearch.NONE,
                     ExpenseCursor.before(year), Limit.of(10))).as("list").isEmpty();
+            // The owner's is found, so the other user's result is not empty for another reason.
+            assertThat(expenseRepository.findPage(owner, year, List.of("OTHER"), DescriptionSearch.NONE,
+                    ExpenseCursor.before(year), Limit.of(10))).as("own list").hasSize(1);
             NewExpense changed = new NewExpense(id, LocalDate.of(2026, 1, 1), "Changed", null, PaymentMode.CASH,
                     BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null);
             assertThat(expenseRepository.updateIfVersion(other, 0, changed)).as("edit").isZero();

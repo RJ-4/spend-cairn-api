@@ -62,8 +62,11 @@ class ExpenseListRequestResolver implements HandlerMethodArgumentResolver, WebMv
     public ExpenseListRequest resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
             NativeWebRequest request, WebDataBinderFactory binderFactory) {
         String[] category = request.getParameterValues("category");
+        // Not joined by a comma when sent twice, as the others are: a search may hold one.
+        String[] search = request.getParameterValues("search");
         return new ExpenseListRequest(QueryParameters.single(request, "period"),
                 QueryParameters.single(request, "from"), QueryParameters.single(request, "to"),
-                category == null ? null : List.of(category), QueryParameters.single(request, "cursor"));
+                category == null ? null : List.of(category), search == null ? null : List.of(search),
+                QueryParameters.single(request, "cursor"));
     }
 }

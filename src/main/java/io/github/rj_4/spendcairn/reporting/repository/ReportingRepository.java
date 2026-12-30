@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn.reporting.repository;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
+import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -38,6 +39,7 @@ public class ReportingRepository {
     private static final String MATCHING = """
             FROM expense
             WHERE user_id = :userId AND expense_date BETWEEN :from AND :to
+                AND description ILIKE ALL (string_to_array(:patterns, ' '))
             """;
 
     private static final String OF_CATEGORIES = " AND category IN (:categories)";
@@ -67,11 +69,12 @@ public class ReportingRepository {
      * @param userId     the user of the session
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to count, or none for all of them
+     * @param search     the words that their descriptions must hold
      * @return the totals, each 0 if nothing matches
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
-    public Totals totals(UUID userId, DateRange range, Collection<String> categories) {
-        return matching(TOTALS, "", userId, range, categories)
+    public Totals totals(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search) {
+        return matching(TOTALS, "", userId, range, categories, search)
                 .query((row, number) -> new Totals(row.getBigDecimal(1), row.getBigDecimal(2),
                         row.getBigDecimal(3)))
                 .single();
@@ -87,7 +90,7 @@ public class ReportingRepository {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     public List<CategoryTotals> categoryTotals(UUID userId, DateRange range) {
-        return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of())
+        return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of(), DescriptionSearch.NONE)
                 .query((row, number) -> new CategoryTotals(row.getString(1),
                         new Totals(row.getBigDecimal(2), row.getBigDecimal(3), row.getBigDecimal(4))))
                 .list();
@@ -99,42 +102,45 @@ public class ReportingRepository {
      * @param userId     the user of the session
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to count, or none for all of them
+     * @param search     the words that their descriptions must hold
      * @param dates      the days to add up
      * @return one total for each named day that has a matching expense, newest day first
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     public List<DayTotal> dayTotals(UUID userId, DateRange range, Collection<String> categories,
-            Collection<LocalDate> dates) {
+            DescriptionSearch search, Collection<LocalDate> dates) {
         // An empty list would give "IN ()", which is not SQL, and no day has a total.
         if (dates.isEmpty()) {
             return List.of();
         }
-        return matching(DAY_TOTALS, OF_DATES_BY_DAY, userId, range, categories)
+        return matching(DAY_TOTALS, OF_DATES_BY_DAY, userId, range, categories, search)
                 .param("dates", dates)
                 .query((row, number) -> new DayTotal(row.getObject(1, LocalDate.class), row.getBigDecimal(2)))
                 .list();
     }
 
     /**
-     * Prepares a query over the expenses of a user that match a period and categories.
+     * Prepares a query over the expenses of a user that match a period, categories and a search.
      *
      * @param select     what the query gives, a constant of this class
      * @param rest       what follows the conditions, a constant of this class or nothing
      * @param userId     the user of the session
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to count, or none for all of them
+     * @param search     the words that their descriptions must hold
      * @return the query, with the parameters of the conditions filled in
      *
      * Throws no exceptions.
      */
     private JdbcClient.StatementSpec matching(String select, String rest, UUID userId, DateRange range,
-            Collection<String> categories) {
+            Collection<String> categories, DescriptionSearch search) {
         // An empty list would give "IN ()", which is not SQL, so without categories there is no condition.
         String ofCategories = categories.isEmpty() ? "" : OF_CATEGORIES;
         JdbcClient.StatementSpec query = jdbcClient.sql(select + MATCHING + ofCategories + rest)
                 .param("userId", userId)
                 .param("from", range.from())
-                .param("to", range.to());
+                .param("to", range.to())
+                .param("patterns", search.patterns());
         return categories.isEmpty() ? query : query.param("categories", categories);
     }
 }
