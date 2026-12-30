@@ -9,6 +9,7 @@ import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
+import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Clock;
@@ -29,8 +30,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ExpenseRequestReader {
-
-    private static final LocalDate EARLIEST_DATE = LocalDate.of(1900, 1, 1);
 
     /** The largest amount of an expense, 10,00,00,000 rupees (MON-8). */
     private static final BigDecimal LARGEST_AMOUNT = new BigDecimal("100000000");
@@ -244,7 +243,7 @@ class ExpenseRequestReader {
             errors.put("date", "Must be a date as yyyy-MM-dd.");
         } else if (date.isAfter(ClockConfig.todayInIndia(clock))) {
             errors.put("date", "Must not be after today.");
-        } else if (date.isBefore(EARLIEST_DATE)) {
+        } else if (date.isBefore(DateRange.EARLIEST_DATE)) {
             errors.put("date", "Must not be before 1900-01-01.");
         } else {
             return date;

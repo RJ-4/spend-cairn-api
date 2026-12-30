@@ -93,6 +93,7 @@ public class PeriodResolver {
             }
             case LAST_YEAR -> new DateRange(LocalDate.of(today.getYear() - 1, Month.JANUARY, 1),
                     LocalDate.of(today.getYear() - 1, Month.DECEMBER, 31));
+            case ALL_TIME -> new DateRange(DateRange.EARLIEST_DATE, today);
             case CUSTOM -> custom(from, to);
         };
         // A date has a year of 4 digits, and PostgreSQL cannot take one that is thousands of years before.
