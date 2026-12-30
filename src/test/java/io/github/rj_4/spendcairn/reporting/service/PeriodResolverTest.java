@@ -36,7 +36,8 @@ class PeriodResolverTest {
         "CURRENT_MONTH, 2026-12-01, 2026-12-23",
         "PREVIOUS_MONTH, 2026-11-01, 2026-11-30",
         "CURRENT_YEAR, 2026-01-01, 2026-12-23",
-        "LAST_YEAR, 2025-01-01, 2025-12-31"
+        "LAST_YEAR, 2025-01-01, 2025-12-31",
+        "ALL_TIME, 1900-01-01, 2026-12-23"
     })
     void list2EachPeriodMeansWhatTheSpecificationSays(String period, LocalDate from, LocalDate to) {
         assertThat(at("2026-12-23T06:00:00Z").resolve(period, null, null)).isEqualTo(new DateRange(from, to));
@@ -109,6 +110,8 @@ class PeriodResolverTest {
         "2026-03-31T18:30:00Z, PREVIOUS_MONTH, 2026-03-01, 2026-03-31",
         "2026-12-31T18:29:59Z, CURRENT_YEAR, 2026-01-01, 2026-12-31",
         "2026-12-31T18:30:00Z, CURRENT_YEAR, 2027-01-01, 2027-01-01",
+        "2026-12-31T18:29:59Z, ALL_TIME, 1900-01-01, 2026-12-31",
+        "2026-12-31T18:30:00Z, ALL_TIME, 1900-01-01, 2027-01-01",
         // Sunday night turns into the Monday of the next week.
         "2026-12-27T18:29:59Z, WEEK, 2026-12-21, 2026-12-27",
         "2026-12-27T18:30:00Z, WEEK, 2026-12-28, 2027-01-03"
@@ -212,6 +215,8 @@ class PeriodResolverTest {
         "PREVIOUS_MONTH, 0",
         "PREVIOUS_MONTH, 1",
         "LAST_YEAR, 1",
+        "ALL_TIME, 0",
+        "ALL_TIME, 1",
         "CUSTOM, 0",
         "WEEK, ''",
         "WEEK, -1",
@@ -299,6 +304,8 @@ class PeriodResolverTest {
         "CUSTOM, '', 2026-12-31",
         "PREVIOUS_MONTH, 2026-01-01, null",
         "LAST_YEAR, null, 2026-01-01",
+        "ALL_TIME, 2026-01-01, null",
+        "ALL_TIME, null, 2026-01-01",
         "null, 2026-01-01, 2026-01-02"
     })
     void list2WrongDatesAreRefused(String period, String from, String to) {

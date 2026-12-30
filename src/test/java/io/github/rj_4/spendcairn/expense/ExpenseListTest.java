@@ -103,6 +103,7 @@ class ExpenseListTest extends ExpenseApiTestBase {
         "period=PREVIOUS_MONTH, 2026-11-01, 2026-11-30",
         "period=CURRENT_YEAR, 2026-01-01, 2026-12-23",
         "period=LAST_YEAR, 2025-01-01, 2025-12-31",
+        "period=ALL_TIME, 1900-01-01, 2026-12-23",
         "period=CUSTOM&from=2028-02-29&to=2028-02-29, 2028-02-29, 2028-02-29",
         "period=CUSTOM&from=2026-01-31&to=2026-03-01, 2026-01-31, 2026-03-01"
     })

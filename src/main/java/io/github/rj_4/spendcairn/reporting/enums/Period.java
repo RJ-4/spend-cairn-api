@@ -13,6 +13,8 @@ public enum Period {
     CURRENT_YEAR,
     /** The previous calendar year. */
     LAST_YEAR,
+    /** From the earliest day an expense can have to today, so that it leaves none out. */
+    ALL_TIME,
     /** Any two days that the caller names. */
     CUSTOM
 }

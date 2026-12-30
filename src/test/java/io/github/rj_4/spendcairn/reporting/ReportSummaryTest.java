@@ -188,6 +188,42 @@ class ReportSummaryTest {
     }
 
     /**
+     * All time takes an expense on the earliest day an expense can have and one of today, and Home, the
+     * list and a tap on a category give the same totals (LIST-1, HOME-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list1Home1AllTimeHasTheFirstPossibleDayAndToday() throws Exception {
+        insert(userId, List.of(
+                row("1900-01-01", "TRAVEL", "200", "200", "50", "PENDING"),
+                row("2024-03-15", "DINING", "100.50", "100.50", "0", null)));
+        insert(testData.createUser(), List.of(row("2024-03-15", "DINING", "999", "999", "0", null)));
+
+        String totals = """
+                {"myExpenseAmount": "250.50", "totalPaidAmount": "300.50", "pendingBackAmount": "50.00"}""";
+
+        assertThat(summary("period=ALL_TIME")).isEqualTo(objectMapper.readTree("""
+                {"from": "1900-01-01", "to": "2024-03-15", "hasExpenses": true, "totals": %s,
+                 "myExpenseCategories": [{"category": "TRAVEL", "amount": "150.00"},
+                                         {"category": "DINING", "amount": "100.50"}],
+                 "totalPaidCategories": [{"category": "TRAVEL", "amount": "200.00"},
+                                         {"category": "DINING", "amount": "100.50"}]}
+                """.formatted(totals)));
+
+        JsonNode list = body(200, LocalHttp.get(port, EXPENSES + "?period=ALL_TIME", authorization));
+        assertThat(list.get("from").asString()).isEqualTo("1900-01-01");
+        assertThat(list.get("to").asString()).isEqualTo("2024-03-15");
+        assertThat(list.get("totals")).isEqualTo(objectMapper.readTree(totals));
+        assertThat(list.get("expenses").size()).isEqualTo(2);
+
+        JsonNode travel = body(200,
+                LocalHttp.get(port, EXPENSES + "?period=ALL_TIME&category=TRAVEL", authorization));
+        assertThat(travel.get("totals").get("myExpenseAmount").asString()).isEqualTo("150.00");
+        assertThat(travel.get("expenses").size()).isEqualTo(1);
+    }
+
+    /**
      * The categories of each view come largest first, equal amounts by their code from A to Z, and one
      * with an amount of 0 is left out: a gift card that cost nothing in both views, and a cost that all
      * comes back in "My expenses" only (HOME-3, HOME-4).
