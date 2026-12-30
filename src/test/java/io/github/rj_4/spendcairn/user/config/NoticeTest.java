@@ -202,7 +202,7 @@ class NoticeTest {
         HttpResponse<String> profile = LocalHttp.get(port, ME, token);
         assertThat(profile.statusCode()).isEqualTo(200);
         assertThat(profile.body())
-                .isEqualTo("{\"displayName\":\"Test user\",\"noticeVersion\":" + CURRENT
+                .isEqualTo("{\"displayName\":\"Test user\",\"email\":null,\"expenseCount\":0,\"noticeVersion\":" + CURRENT
                         + ",\"acceptedNoticeVersion\":null}");
         assertThat(LocalHttp.post(port, "/api/v1/auth/nonce", "", token).statusCode()).isEqualTo(200);
         assertProblem(LocalHttp.post(port, "/api/v1/auth/google", "{}", token), 400, "INVALID_REQUEST");

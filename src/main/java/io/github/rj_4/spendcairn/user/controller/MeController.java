@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.user.controller;
 
 import io.github.rj_4.spendcairn.user.dto.request.NoticeAcceptanceRequest;
+import io.github.rj_4.spendcairn.user.dto.request.ProfileEditRequest;
 import io.github.rj_4.spendcairn.user.dto.response.MeResponse;
 import io.github.rj_4.spendcairn.user.model.Profile;
 import io.github.rj_4.spendcairn.user.service.AccountService;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,8 +46,23 @@ class MeController {
     @GetMapping
     MeResponse me(@AuthenticationPrincipal UUID userId) {
         Profile profile = accountService.profileOf(userId);
-        return new MeResponse(profile.displayName(), accountService.currentNotice().version(),
-                profile.acceptedNoticeVersion());
+        return new MeResponse(profile.displayName(), profile.maskedEmail(), profile.expenseCount(),
+                accountService.currentNotice().version(), profile.acceptedNoticeVersion());
+    }
+
+    /**
+     * {@code PATCH /api/v1/me}: the user of the session changes their display name (PROF-1).
+     *
+     * @param userId the user of the session
+     * @param change the new name
+     * @return the profile after the change, as {@link #me} gives it
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link AccountService#changeDisplayName} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
+     */
+    @PatchMapping
+    MeResponse change(@AuthenticationPrincipal UUID userId, @RequestBody ProfileEditRequest change) {
+        accountService.changeDisplayName(userId, change.displayName());
+        return me(userId);
     }
 
     /**

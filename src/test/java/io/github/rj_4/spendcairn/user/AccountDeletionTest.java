@@ -215,6 +215,25 @@ class AccountDeletionTest {
     }
 
     /**
+     * A change of the display name that meets the deletion of the account is refused as the request of an
+     * ended session.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void prof3AChangeOfTheNameDuringTheDeletionIsRefused() throws Exception {
+        UUID user = testData.createUser();
+        String authorization = accepted(user);
+
+        HttpResponse<String> answer = sendWhileDeletionIsOpen(user,
+                () -> LocalHttp.patch(port, ME, "{\"displayName\": \"Changed\"}", authorization));
+
+        assertThat(answer.statusCode()).isEqualTo(401);
+        assertThat(answer.body()).contains("UNAUTHENTICATED");
+        assertThat(rowsOf(user).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
+    }
+
+    /**
      * A request that reads the profile after the account was deleted, because its session was checked
      * just before, is refused as one of an ended session.
      *

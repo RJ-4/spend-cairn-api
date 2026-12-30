@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.user.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
+import io.github.rj_4.spendcairn.reporting.service.ReportingService;
 import io.github.rj_4.spendcairn.user.entity.AppUser;
 import io.github.rj_4.spendcairn.user.entity.UserIdentity;
 import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
@@ -10,6 +11,7 @@ import io.github.rj_4.spendcairn.user.model.Profile;
 import io.github.rj_4.spendcairn.user.repository.AppUserRepository;
 import io.github.rj_4.spendcairn.user.repository.UserIdentityRepository;
 import java.time.Clock;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The accounts of the users. An account is separate from its login method (AUTH-2), and other modules
  * reach accounts only through this class. It also holds the rules of the privacy notice (AUTH-5,
- * PRIV-2), whose acceptance is stored with the account.
+ * PRIV-2), whose acceptance is stored with the account, and those of the profile (PROF-1).
  */
 @Service
 public class AccountService {
@@ -33,6 +35,7 @@ public class AccountService {
     private final UserIdentityRepository userIdentityRepository;
     private final PrivacyNotice privacyNotice;
     private final Clock clock;
+    private final ReportingService reportingService;
 
     /**
      * Creates the service.
@@ -41,15 +44,17 @@ public class AccountService {
      * @param userIdentityRepository reads and writes their logins
      * @param privacyNotice          the current privacy notice
      * @param clock                  tells the time of an acceptance
+     * @param reportingService       counts the expenses of a user
      *
      * Throws no exceptions.
      */
     AccountService(AppUserRepository appUserRepository, UserIdentityRepository userIdentityRepository,
-            PrivacyNotice privacyNotice, Clock clock) {
+            PrivacyNotice privacyNotice, Clock clock, ReportingService reportingService) {
         this.appUserRepository = appUserRepository;
         this.userIdentityRepository = userIdentityRepository;
         this.privacyNotice = privacyNotice;
         this.clock = clock;
+        this.reportingService = reportingService;
     }
 
     /**
@@ -146,20 +151,90 @@ public class AccountService {
     }
 
     /**
-     * Gives the profile of an account.
+     * Gives the profile of an account. It counts the expenses in a transaction of its own, so do not call
+     * it inside another one.
      *
      * @param userId the account
      * @return the profile
      * @throws ApiException                                          401 {@code UNAUTHENTICATED} if there
      *                                                               is no such account, as when it was
      *                                                               deleted while the request ran
+     * @throws IllegalStateException                                 if a transaction is already active
      * @throws org.springframework.dao.DataAccessException           if the database cannot be read
      * @throws org.springframework.transaction.TransactionException  if no transaction can be started
      *                                                               or committed
      */
     public Profile profileOf(UUID userId) {
         AppUser appUser = appUserRepository.findById(userId).orElseThrow(AccountService::accountGone);
-        return new Profile(appUser.getDisplayName(), appUser.getNoticeVersion());
+        String maskedEmail = userIdentityRepository.findEmail(GOOGLE, userId)
+                .map(AccountService::masked)
+                .orElse(null);
+        return new Profile(appUser.getDisplayName(), maskedEmail, reportingService.expenseCount(userId),
+                appUser.getNoticeVersion());
+    }
+
+    /**
+     * Changes the display name of an account (PROF-1). The name is stored without the spaces around it.
+     * Its characters are counted as code points, as PostgreSQL counts them.
+     *
+     * @param userId      the account
+     * @param displayName what was sent, or null
+     * @throws ApiException 400 {@code INVALID_REQUEST}, with {@code errors.displayName}, if it is not
+     *                      text of 1 to 50 characters that can be stored and has no control character
+     * @throws org.springframework.dao.DataAccessException           if the database cannot be written
+     * @throws org.springframework.transaction.TransactionException  if no transaction can be started
+     *                                                               or committed
+     */
+    @Transactional
+    public void changeDisplayName(UUID userId, Object displayName) {
+        if (!(displayName instanceof String text)) {
+            throw invalidName(displayName == null ? "Required." : "Must be text.");
+        }
+        String name = text.strip();
+        if (name.isEmpty()) {
+            throw invalidName("Required.");
+        }
+        if (name.codePointCount(0, name.length()) > LONGEST_NAME) {
+            throw invalidName("Must be at most " + LONGEST_NAME + " characters.");
+        }
+        // Half of a surrogate pair is no character: the driver would replace it. Character 0, which
+        // PostgreSQL cannot store, is a control character.
+        if (name.codePoints().anyMatch(character -> Character.isISOControl(character)
+                || (character >= Character.MIN_SURROGATE && character <= Character.MAX_SURROGATE))) {
+            throw invalidName("Has a character that cannot be stored.");
+        }
+        appUserRepository.saveDisplayName(userId, name);
+    }
+
+    /**
+     * Makes the refusal of a display name.
+     *
+     * @param message what is wrong with it, without the sent value
+     * @return the refusal
+     * @throws NullPointerException if {@code message} is null
+     */
+    private static ApiException invalidName(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The profile is not valid.",
+                Map.of("errors", Map.of("displayName", message)));
+    }
+
+    /**
+     * Hides most of an email address, so that it is never sent whole: of the part before the {@code @}
+     * the first two characters stay, or only the first one if it has two or fewer.
+     *
+     * @param email the address
+     * @return the shown characters, {@code ***} and the address from its {@code @}, or null if there is
+     *         nothing before an {@code @}
+     *
+     * Throws no exceptions.
+     */
+    private static String masked(String email) {
+        int at = email.lastIndexOf('@');
+        if (at <= 0) {
+            return null;
+        }
+        int shown = email.codePointCount(0, at) > 2 ? 2 : 1;
+        return email.substring(0, email.offsetByCodePoints(0, shown)) + "***" + email.substring(at);
     }
 
     /**
