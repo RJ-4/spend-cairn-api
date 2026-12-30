@@ -3,10 +3,13 @@ package io.github.rj_4.spendcairn.user.repository;
 import io.github.rj_4.spendcairn.user.entity.AppUser;
 import io.github.rj_4.spendcairn.user.enums.AccountStatus;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The accounts, the table {@code app_user}. */
 public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
@@ -45,4 +48,33 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Modifying
     @Query("update AppUser u set u.noticeVersion = :version, u.noticeAcceptedAt = :time where u.id = :id")
     void saveNoticeAcceptance(UUID id, int version, Instant time);
+
+    /**
+     * Removes an account. The database removes the rows that belong to it in the same statement, also
+     * those that row-level security hides. Nothing happens if there is no such account.
+     *
+     * @param id the account
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written, or there
+     *                                                     is no transaction
+     */
+    @Modifying
+    @Query("delete from AppUser u where u.id = :id")
+    void deleteAccount(UUID id);
+
+    /**
+     * Locks an account against deletion until the running transaction ends. Changes of its columns are
+     * not held up. It waits for a deletion that is running. Without a transaction the lock would end at
+     * once, so the call is refused.
+     *
+     * @param id the account
+     * @return 1, or empty if there is no such account
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is
+     *                                                                          running
+     * @throws org.springframework.dao.DataAccessException                      if the database cannot
+     *                                                                          be read
+     */
+    // The lock that a foreign key takes, which JPQL cannot name.
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT 1 FROM app_user WHERE id = :id FOR KEY SHARE", nativeQuery = true)
+    Optional<Integer> lockAgainstDeletion(UUID id);
 }

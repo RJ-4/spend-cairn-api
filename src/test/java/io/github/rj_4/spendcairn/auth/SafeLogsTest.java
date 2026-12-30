@@ -417,6 +417,36 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the deletion of an account that holds a name, a login and an expense, and the request with
+     * the ended session that follows (PROF-3).
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6Prof3NothingAboutADeletedAccountIsLogged(CapturedOutput output) throws Exception {
+        UUID userId = testData.createUser();
+        secret(userId.toString());
+        jdbcTemplate.update("UPDATE app_user SET display_name = ? WHERE id = ?", plant("DeletedName"), userId);
+        jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
+                subject(plant("DeletedSubject")), userId, plant("DeletedMail") + "@example.com");
+        UUID expenseId = testData.createExpense(userId);
+        String description = plant("DeletedExpense");
+        userTransaction.execute(userId,
+                () -> jdbcTemplate.update("UPDATE expense SET description = ? WHERE id = ?", description, expenseId));
+        String token = testData.createSession(userId);
+        secret(token);
+
+        assertStatus(204, LocalHttp.send(port, "DELETE", ME, "Bearer " + token));
+        assertStatus(401, LocalHttp.send(port, "DELETE", ME, "Bearer " + token));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=DELETE route=/api/v1/me status=204")
+                .contains("method=DELETE route=none status=401");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.

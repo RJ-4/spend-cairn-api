@@ -4,6 +4,8 @@ import io.github.rj_4.spendcairn.auth.config.AuthProperties;
 import io.github.rj_4.spendcairn.auth.model.GoogleUser;
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.user.service.AccountService;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -67,6 +69,27 @@ public class LoginService {
         if (!authProperties.allows(user.email())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_OPEN", "SpendCairn is not open yet.");
         }
+        try {
+            return startSession(user);
+        } catch (DataIntegrityViolationException | ConcurrencyFailureException accountDeletedMeanwhile) {
+            // The account was deleted between finding it and starting its session. The person gets a
+            // new, empty one (PROF-3). Another failure happens again, and is passed on.
+            return startSession(user);
+        }
+    }
+
+    /**
+     * Finds or creates the account of a checked user and starts a session of it.
+     *
+     * @param user the user that Google vouched for
+     * @return the token of the new session
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
+     *                                                              written, also because the account
+     *                                                              was deleted meanwhile
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    private String startSession(GoogleUser user) {
         return sessionService.start(
                 accountService.findOrCreateGoogleAccount(user.subject(), user.email(), user.name()));
     }
