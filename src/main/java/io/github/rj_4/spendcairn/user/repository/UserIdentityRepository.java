@@ -2,6 +2,8 @@ package io.github.rj_4.spendcairn.user.repository;
 
 import io.github.rj_4.spendcairn.user.entity.UserIdentity;
 import io.github.rj_4.spendcairn.user.entity.UserIdentityKey;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Propagation;
@@ -9,6 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The logins of the accounts, the table {@code user_identity}. */
 public interface UserIdentityRepository extends JpaRepository<UserIdentity, UserIdentityKey> {
+
+    /**
+     * Gives the email address of an account's login of one kind.
+     *
+     * @param provider the kind of login, such as GOOGLE
+     * @param userId   the account
+     * @return the address, or nothing if there is no such login or it has no address
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    @Query("select i.email from UserIdentity i where i.id.provider = :provider and i.userId = :userId")
+    Optional<String> findEmail(String provider, UUID userId);
 
     /**
      * Makes others who log in with the same login wait until the running transaction ends. There is

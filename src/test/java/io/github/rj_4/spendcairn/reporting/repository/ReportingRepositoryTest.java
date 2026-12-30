@@ -72,6 +72,25 @@ class ReportingRepositoryTest {
     }
 
     /**
+     * The count of expenses that names another user is 0, and the one that names the owner is not (PROF-1).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void sec1Prof1TheExpenseCountNamesTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        testData.createExpense(owner);
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.expenseCount(other)).isZero();
+            assertThat(reportingRepository.expenseCount(owner)).isEqualTo(1);
+            return null;
+        });
+    }
+
+    /**
      * The day totals that name another user are none, with and without categories, and those that name the
      * owner are not. A day outside the period or not asked for has none, and so does a call without days.
      *

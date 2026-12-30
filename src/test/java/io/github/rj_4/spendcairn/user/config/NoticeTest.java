@@ -204,7 +204,7 @@ class NoticeTest {
         HttpResponse<String> profile = LocalHttp.get(port, ME, token);
         assertThat(profile.statusCode()).isEqualTo(200);
         assertThat(profile.body())
-                .isEqualTo("{\"displayName\":\"Test user\",\"noticeVersion\":" + CURRENT
+                .isEqualTo("{\"displayName\":\"Test user\",\"email\":null,\"expenseCount\":0,\"noticeVersion\":" + CURRENT
                         + ",\"acceptedNoticeVersion\":null}");
         assertProblem(LocalHttp.send(port, "DELETE", ME, token), 405, "METHOD_NOT_ALLOWED");
         assertThat(LocalHttp.post(port, "/api/v1/auth/nonce", "", token).statusCode()).isEqualTo(200);
