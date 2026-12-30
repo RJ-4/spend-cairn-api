@@ -234,6 +234,26 @@ class AccountDeletionTest {
     }
 
     /**
+     * A request that meets the deletion while the use of its session is noted, because the session was
+     * idle for more than 5 minutes, is refused as one of an ended session.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void prof3ARequestOfAnIdleSessionDuringTheDeletionIsUnauthenticated() throws Exception {
+        UUID user = testData.createUser();
+        String authorization = accepted(user);
+        jdbcTemplate.update("UPDATE login_session SET last_used_at = now() - interval '6 minutes' WHERE user_id = ?",
+                user);
+
+        HttpResponse<String> answer = sendWhileDeletionIsOpen(user,
+                () -> LocalHttp.get(port, EXPENSES, authorization));
+
+        assertThat(answer.statusCode()).isEqualTo(401);
+        assertThat(answer.body()).contains("UNAUTHENTICATED");
+    }
+
+    /**
      * A request that reads the profile after the account was deleted, because its session was checked
      * just before, is refused as one of an ended session.
      *
@@ -318,9 +338,11 @@ class AccountDeletionTest {
      */
     private void awaitAStatementThatWaitsForThisTransaction() {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        // A transaction keeps what it first read of pg_stat_activity, so that is cleared before each look.
         while (jdbcTemplate.queryForObject("SELECT count(*) FROM pg_stat_activity "
                 + "WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))", Integer.class) == 0) {
             assertThat(System.nanoTime()).as("a statement that waits").isLessThan(deadline);
+            jdbcTemplate.execute("SELECT pg_stat_clear_snapshot()");
             try {
                 Thread.sleep(20);
             } catch (InterruptedException interrupted) {
