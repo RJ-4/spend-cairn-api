@@ -45,4 +45,17 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Modifying
     @Query("update AppUser u set u.noticeVersion = :version, u.noticeAcceptedAt = :time where u.id = :id")
     void saveNoticeAcceptance(UUID id, int version, Instant time);
+
+    /**
+     * Stores the display name of an account. It writes no other column, so that it cannot undo a change
+     * made at the same moment. Nothing happens if there is no such account.
+     *
+     * @param id          the account
+     * @param displayName the name, 1 to 50 characters
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written, or there
+     *                                                     is no transaction
+     */
+    @Modifying
+    @Query("update AppUser u set u.displayName = :displayName where u.id = :id")
+    void saveDisplayName(UUID id, String displayName);
 }

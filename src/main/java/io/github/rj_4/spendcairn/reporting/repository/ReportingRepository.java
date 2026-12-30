@@ -29,6 +29,9 @@ public class ReportingRepository {
             SELECT category, sum(my_expense_amount), sum(paid_amount), sum(pending_back_amount)
             """;
 
+    /** How many expenses a user has, on any date. */
+    private static final String COUNT = "SELECT count(*) FROM expense WHERE user_id = :userId";
+
     private static final String BY_CATEGORY = "GROUP BY category";
 
     private static final String DAY_TOTALS = """
@@ -78,6 +81,17 @@ public class ReportingRepository {
                 .query((row, number) -> new Totals(row.getBigDecimal(1), row.getBigDecimal(2),
                         row.getBigDecimal(3)))
                 .single();
+    }
+
+    /**
+     * Counts all expenses of a user, of every date.
+     *
+     * @param userId the user of the session
+     * @return the number, 0 if there is none
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public long expenseCount(UUID userId) {
+        return jdbcClient.sql(COUNT).param("userId", userId).query(Long.class).single();
     }
 
     /**
