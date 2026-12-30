@@ -296,6 +296,11 @@ class SafeLogsTest {
                 "paidAmount", "6543219.87", "category", "INSURANCE"));
 
         assertStatus(200, LocalHttp.get(port, expense, authorization));
+        // A search that finds the stored expense, one that finds nothing and two that are refused.
+        assertStatus(200, LocalHttp.get(port, EXPENSES + "?period=ALL_TIME&search=plantedStored", authorization));
+        assertStatus(200, LocalHttp.get(port, EXPENSES + "?search=" + plant("Search"), authorization));
+        assertStatus(400, LocalHttp.get(port, EXPENSES + "?search=" + plant("NulSearch") + "%00", authorization));
+        assertStatus(400, LocalHttp.get(port, EXPENSES + "?search=" + plant("Twice") + "&search=a", authorization));
         assertStatus(404, LocalHttp.get(port, expense, other));
         assertStatus(404, LocalHttp.patch(port, expense, edit, other));
         assertStatus(404, LocalHttp.send(port, "DELETE", expense, other));

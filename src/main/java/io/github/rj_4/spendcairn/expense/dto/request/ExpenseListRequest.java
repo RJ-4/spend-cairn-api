@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * The query parameters of the list of expenses (design section 4, "The expense list"). Each component
  * is the text that was sent, or null if the parameter was not sent. The service checks the values. A
- * parameter other than the category that is sent twice arrives joined by a comma, which the service
+ * parameter other than the category and the search that is sent twice arrives joined by a comma, which the service
  * refuses.
  *
  * @param period   optional: {@code WEEK}, {@code CURRENT_MONTH}, {@code PREVIOUS_MONTH},
@@ -19,8 +19,12 @@ import java.util.List;
  *                 {@code DINING}, {@code BILLS_RECHARGES}, {@code FUEL_TRANSPORT}, {@code SHOPPING},
  *                 {@code ENTERTAINMENT}, {@code HEALTH}, {@code INSURANCE}, {@code EDUCATION}, {@code TRAVEL},
  *                 {@code OTHER_HOUSEHOLD}, {@code TAX_PAYMENTS} or {@code OTHER}. If not sent, all categories.
+ * @param search   optional: words that the description must hold, in any order, ignoring capitals (LIST-6).
+ *                 Up to 200 characters, and blank means no search. It is every value that was sent, so that
+ *                 the service can refuse a second one, which a comma could not show.
  * @param cursor   optional: the {@code nextCursor} of the previous answer, as it was given. If not sent,
  *                 the first page.
  */
-public record ExpenseListRequest(String period, String from, String to, List<String> category, String cursor) {
+public record ExpenseListRequest(String period, String from, String to, List<String> category,
+        List<String> search, String cursor) {
 }

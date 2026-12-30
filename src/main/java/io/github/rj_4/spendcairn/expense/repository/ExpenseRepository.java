@@ -6,6 +6,7 @@ import io.github.rj_4.spendcairn.expense.enums.CategorySource;
 import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +44,8 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      *
      * @param userId     the user of the session
      * @param range      the first and last expense date, both included
-     * @param categories the categories to take, at least one
+     * @param categories the codes of the categories to take, at least one
+     * @param search     the words that the description must hold (LIST-6)
      * @param after      the place
      * @param limit      the most expenses to give
      * @return the expenses after that place, in the order of the list, without the one at the place
@@ -51,17 +53,19 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      */
     // "expenseDate <= the date of the place" follows from the condition on the place and changes no
     // result. It lets the index start at the page, so that a late page is not read past the earlier ones.
-    @Query("""
-            select e from Expense e
-            where e.userId = :userId and e.expenseDate between :#{#range.from()} and :#{#range.to()}
-                and e.category in :categories and e.expenseDate <= :#{#after.date()}
-                and (e.expenseDate < :#{#after.date()}
-                    or (e.expenseDate = :#{#after.date()} and (e.createdAt < :#{#after.createdAt()}
-                        or (e.createdAt = :#{#after.createdAt()} and e.id < :#{#after.id()}))))
-            order by e.expenseDate desc, e.createdAt desc, e.id desc
-            """)
-    List<Expense> findPage(UUID userId, DateRange range, Collection<Category> categories, ExpenseCursor after,
-            Limit limit);
+    // Native SQL, because JPQL cannot match one column against a list of patterns.
+    @Query(value = """
+            SELECT * FROM expense
+            WHERE user_id = :userId AND expense_date BETWEEN :#{#range.from()} AND :#{#range.to()}
+                AND category IN (:categories) AND description ILIKE ALL (string_to_array(:#{#search.patterns()}, ' '))
+                AND expense_date <= :#{#after.date()}
+                AND (expense_date < :#{#after.date()}
+                    OR (expense_date = :#{#after.date()} AND (created_at < :#{#after.createdAt()}
+                        OR (created_at = :#{#after.createdAt()} AND id < :#{#after.id()}))))
+            ORDER BY expense_date DESC, created_at DESC, id DESC
+            """, nativeQuery = true)
+    List<Expense> findPage(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search,
+            ExpenseCursor after, Limit limit);
 
     /**
      * Adds an expense, unless one with this ID exists, of this user or of another. If a request that
