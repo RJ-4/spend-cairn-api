@@ -23,7 +23,7 @@ class PrivacyNoticeConfig {
      */
     @Bean
     PrivacyNotice privacyNotice() {
-        return new PrivacyNotice(1, "Privacy notice", List.of(
+        return new PrivacyNotice(2, "Privacy notice", List.of(
                 "SpendCairn is a private hobby project for a few family members and friends. It is not a "
                         + "business, and it can be shut down at any time. You must be 18 or older to use it.",
                 "What is stored: your Google account ID, name and email address, and the expenses you add, "
@@ -43,8 +43,10 @@ class PrivacyNoticeConfig {
                         + "is sent, phone numbers, email addresses, PAN, Aadhaar, card and account numbers, UPI "
                         + "IDs and full vehicle numbers will be replaced with placeholders. You will be asked to "
                         + "accept a new notice before this starts.",
-                "How long: your data is kept until you ask for it to be deleted. To have it deleted, ask the "
-                        + "person who invited you. Backup copies are meant to be kept for 7 days.",
+                "How long: your data is kept until you delete your account, which you can do in the app "
+                        + "under Profile. This removes your account and expenses, and cannot be undone. Your "
+                        + "email address stays on the list of addresses that may log in. To have it taken off, "
+                        + "ask the person who invited you. Backup copies are meant to be kept for 7 days.",
                 "Please do not type sensitive details into SpendCairn, such as passwords, PINs, or card, bank "
                         + "account, PAN or Aadhaar numbers."));
     }
