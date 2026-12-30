@@ -61,6 +61,7 @@ class OtherUsersDataTest {
             "POST /api/v1/auth/google",
             "POST /api/v1/auth/logout",
             "GET /api/v1/me",
+            "DELETE /api/v1/me",
             "PATCH /api/v1/me",
             "GET /api/v1/notice",
             "POST /api/v1/me/notice-acceptance",
@@ -240,6 +241,32 @@ class OtherUsersDataTest {
         assertThat(changed.body()).contains("\"displayName\":\"Changed\"", "\"expenseCount\":0");
         assertThat(LocalHttp.get(port, "/api/v1/me", ownerAuthorization).body())
                 .contains("\"displayName\":\"Owner\"", "\"expenseCount\":1");
+    }
+
+    /**
+     * Deleting an account removes nothing of another user, also if the request names that user in its
+     * address or body (PROF-3, SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Prof3DeletingAnAccountLeavesAnotherUsersData() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        UUID ownersId = testData.createExpense(owner);
+        String row = row(owner, ownersId);
+
+        HttpResponse<String> deletion = LocalHttp.exchange(port, "DELETE", "/api/v1/me?userId=" + owner,
+                BodyPublishers.ofString("{\"userId\": \"" + owner + "\"}"), "X-App-Version", "0.1.0",
+                "X-Forwarded-For", LocalHttp.newAddress(), "Authorization", otherAuthorization,
+                "Content-Type", "application/json");
+
+        assertThat(deletion.statusCode()).isEqualTo(204);
+        assertThat(row(owner, ownersId)).isEqualTo(row);
+        assertThat(LocalHttp.get(port, "/api/v1/me", ownerAuthorization).statusCode()).isEqualTo(200);
+        assertThat(LocalHttp.get(port, "/api/v1/me", otherAuthorization).statusCode()).isEqualTo(401);
     }
 
     /**

@@ -156,14 +156,16 @@ public class AccountService {
      *
      * @param userId the account
      * @return the profile
-     * @throws java.util.NoSuchElementException                      if there is no such account
+     * @throws ApiException                                          401 {@code UNAUTHENTICATED} if there
+     *                                                               is no such account, as when it was
+     *                                                               deleted while the request ran
      * @throws IllegalStateException                                 if a transaction is already active
      * @throws org.springframework.dao.DataAccessException           if the database cannot be read
      * @throws org.springframework.transaction.TransactionException  if no transaction can be started
      *                                                               or committed
      */
     public Profile profileOf(UUID userId) {
-        AppUser appUser = appUserRepository.findById(userId).orElseThrow();
+        AppUser appUser = appUserRepository.findById(userId).orElseThrow(AccountService::accountGone);
         String maskedEmail = userIdentityRepository.findEmail(GOOGLE, userId)
                 .map(AccountService::masked)
                 .orElse(null);
@@ -233,6 +235,52 @@ public class AccountService {
         }
         int shown = email.codePointCount(0, at) > 2 ? 2 : 1;
         return email.substring(0, email.offsetByCodePoints(0, shown)) + "***" + email.substring(at);
+    }
+
+    /**
+     * Removes an account for good, with every row that belongs to it: the database removes them with
+     * the account, in one transaction (PROF-3). Its sessions are among them, so they all end. Nothing
+     * happens if there is no such account, so that a second request at the same moment succeeds too.
+     *
+     * @param userId the account
+     * @throws org.springframework.dao.DataAccessException           if the database cannot be written
+     * @throws org.springframework.transaction.TransactionException  if no transaction can be started
+     *                                                               or committed
+     */
+    @Transactional
+    public void delete(UUID userId) {
+        appUserRepository.deleteAccount(userId);
+    }
+
+    /**
+     * Keeps an account from being deleted until the running transaction ends. Whoever adds or changes
+     * rows that belong to an account calls this first, in that transaction. A deletion then waits and
+     * removes those rows too, or has happened already and the request is refused. Without this, adding
+     * a row fails in the database, and an edit and a deletion can each wait for the other.
+     *
+     * @param userId the account
+     * @throws ApiException 401 {@code UNAUTHENTICATED} if there is no such account
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is
+     *                                                                          running
+     * @throws org.springframework.dao.DataAccessException                      if the database cannot
+     *                                                                          be read
+     */
+    public void holdAccount(UUID userId) {
+        if (appUserRepository.lockAgainstDeletion(userId).isEmpty()) {
+            throw accountGone();
+        }
+    }
+
+    /**
+     * Makes the refusal of a request whose account was deleted after its session was checked. It is the
+     * answer to an ended session, on which the app forgets its token.
+     *
+     * @return the refusal
+     *
+     * Throws no exceptions.
+     */
+    private static ApiException accountGone() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Log in first.");
     }
 
     /**

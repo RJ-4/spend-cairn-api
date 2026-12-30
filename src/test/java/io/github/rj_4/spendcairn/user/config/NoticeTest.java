@@ -191,9 +191,7 @@ class NoticeTest {
 
     /**
      * Checks the endpoints that need no acceptance: the profile, which says that nothing is accepted,
-     * account deletion, the login endpoints for a phone that still sends its token, and logout. Deleting
-     * an account is not built yet, so its answer is that the method is not known, and not that the
-     * notice is missing.
+     * the login endpoints for a phone that still sends its token, logout, and account deletion.
      *
      * @throws Exception if a request fails
      */
@@ -206,10 +204,10 @@ class NoticeTest {
         assertThat(profile.body())
                 .isEqualTo("{\"displayName\":\"Test user\",\"email\":null,\"expenseCount\":0,\"noticeVersion\":" + CURRENT
                         + ",\"acceptedNoticeVersion\":null}");
-        assertProblem(LocalHttp.send(port, "DELETE", ME, token), 405, "METHOD_NOT_ALLOWED");
         assertThat(LocalHttp.post(port, "/api/v1/auth/nonce", "", token).statusCode()).isEqualTo(200);
         assertProblem(LocalHttp.post(port, "/api/v1/auth/google", "{}", token), 400, "INVALID_REQUEST");
         assertThat(LocalHttp.post(port, "/api/v1/auth/logout", "", token).statusCode()).isEqualTo(204);
+        assertThat(LocalHttp.send(port, "DELETE", ME, bearer(testData.createUser())).statusCode()).isEqualTo(204);
     }
 
     /**

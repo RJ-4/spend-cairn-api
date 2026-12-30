@@ -28,12 +28,13 @@ public interface LoginSessionRepository extends JpaRepository<LoginSession, byte
      *
      * @param tokenHash the hash of its token
      * @param time      the time of the use
+     * @return the number of sessions changed, 0 if there is none
      * @throws org.springframework.dao.DataAccessException if the database cannot be written, or there
      *                                                     is no transaction
      */
     @Modifying
     @Query("update LoginSession s set s.lastUsedAt = :time where s.tokenHash = :tokenHash")
-    void updateLastUsed(byte[] tokenHash, Instant time);
+    int updateLastUsed(byte[] tokenHash, Instant time);
 
     /**
      * Removes a session. Nothing happens if there is none.

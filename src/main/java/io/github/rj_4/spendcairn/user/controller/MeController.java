@@ -8,6 +8,7 @@ import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -77,5 +78,19 @@ class MeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void acceptNotice(@AuthenticationPrincipal UUID userId, @RequestBody NoticeAcceptanceRequest acceptance) {
         accountService.acceptNotice(userId, acceptance.version(), acceptance.adult());
+    }
+
+    /**
+     * {@code DELETE /api/v1/me}: removes the account of the user of the session with everything that
+     * belongs to it, so that every session of that user ends (PROF-3). The request cannot name another
+     * user, and needs no accepted privacy notice. The app asks the user to type DELETE first.
+     *
+     * @param userId the user of the session
+     * @throws org.springframework.dao.DataAccessException as {@link AccountService#delete} says
+     */
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal UUID userId) {
+        accountService.delete(userId);
     }
 }

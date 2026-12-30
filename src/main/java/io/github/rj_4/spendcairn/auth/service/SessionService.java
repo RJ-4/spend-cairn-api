@@ -52,6 +52,10 @@ public class SessionService {
     /**
      * Starts a session, and removes the sessions of all users that have ended.
      *
+     * <p>The new session is written first. Writing it locks the account, which a deletion of the account
+     * locks before the sessions. In the other order, a login that had removed an ended session of the
+     * account and a deletion of the account would wait for each other (PROF-3).
+     *
      * @param userId the user who has logged in
      * @return the token, 256 random bits in base64url. It cannot be read again later.
      * @throws org.springframework.dao.DataAccessException           if the database cannot be written
@@ -61,11 +65,11 @@ public class SessionService {
     @Transactional
     String start(UUID userId) {
         Instant now = clock.instant();
-        loginSessionRepository.deleteUsedBefore(now.minus(IDLE_LIMIT));
         byte[] bytes = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        loginSessionRepository.save(new LoginSession(hash(token), userId, now));
+        loginSessionRepository.saveAndFlush(new LoginSession(hash(token), userId, now));
+        loginSessionRepository.deleteUsedBefore(now.minus(IDLE_LIMIT));
         return token;
     }
 
@@ -73,7 +77,8 @@ public class SessionService {
      * Uses a session: finds its user, and notes the use if the last one noted is 5 minutes old.
      *
      * @param token the token as the app sent it
-     * @return the user, or empty if no session has this token or it has ended
+     * @return the user, or empty if no session has this token or it has ended, also if it was removed
+     *         while its use was noted
      * @throws org.springframework.dao.DataAccessException           if the database cannot be read or
      *                                                               written
      * @throws org.springframework.transaction.TransactionException  if no transaction can be started
@@ -85,12 +90,10 @@ public class SessionService {
         byte[] tokenHash = hash(token);
         return loginSessionRepository
                 .findByTokenHashAndLastUsedAtGreaterThanEqual(tokenHash, now.minus(IDLE_LIMIT))
-                .map(session -> {
-                    if (!session.getLastUsedAt().isAfter(now.minus(NOTE_USE_AFTER))) {
-                        loginSessionRepository.updateLastUsed(tokenHash, now);
-                    }
-                    return session.getUserId();
-                });
+                // No row is changed if a logout or the deletion of the account removed it meanwhile.
+                .filter(session -> session.getLastUsedAt().isAfter(now.minus(NOTE_USE_AFTER))
+                        || loginSessionRepository.updateLastUsed(tokenHash, now) == 1)
+                .map(LoginSession::getUserId);
     }
 
     /**
