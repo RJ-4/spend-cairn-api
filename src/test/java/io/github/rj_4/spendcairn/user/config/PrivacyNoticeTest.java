@@ -29,7 +29,7 @@ class PrivacyNoticeTest {
         assertThat("version " + privacyNotice.version() + ", text " + fingerprint)
                 .as("The notice changed. If its meaning changed, raise the version, so that users accept it "
                         + "again (design section 4). Then write the version and the fingerprint here.")
-                .isEqualTo("version 1, text e791f44e4b8f5f2a8e9ceb34c6e2416780a2f5f851a9b3390ebab6342f747052");
+                .isEqualTo("version 2, text 38cd3ea19d1e1a7088d00068646351e4ff19d1fe3090755ef45681dc629abbd8");
     }
 
     /**
@@ -44,6 +44,7 @@ class PrivacyNoticeTest {
                 .contains("18 or older")
                 .contains("What is stored")
                 .contains("AI provider outside India", "placeholders")
+                .contains("delete your account", "under Profile")
                 .contains("Backup copies", "7 days")
                 .contains("do not type sensitive details");
     }

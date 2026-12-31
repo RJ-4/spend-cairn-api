@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile, accept the privacy notice and log out. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -142,6 +142,12 @@ Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/v1/expenses/$id
 ```
 
 The edit answers with the expense at version 1. The same edit again answers 409 `EXPENSE_CHANGED`. The deletion answers 204 and is for good.
+
+`DELETE /api/v1/me` removes the account of the session's user with everything that belongs to it, and answers 204. It is for good, and works without the accepted privacy notice:
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/api/v1/me -Headers $headers
+```
 
 `GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match and of each day:
 

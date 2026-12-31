@@ -12,6 +12,7 @@ import io.github.rj_4.spendcairn.expense.model.AddedExpense;
 import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
+import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.math.BigInteger;
 import java.util.Objects;
 import java.util.UUID;
@@ -29,6 +30,7 @@ public class ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final UserTransaction userTransaction;
     private final ExpenseDetailsMapper expenseDetailsMapper;
+    private final AccountService accountService;
 
     /**
      * Creates the service.
@@ -37,15 +39,18 @@ public class ExpenseService {
      * @param expenseRepository    reads and writes the expenses
      * @param userTransaction      runs the database work for one user
      * @param expenseDetailsMapper copies the rows into what is given
+     * @param accountService       keeps an account from being deleted while its expenses are written
      *
      * Throws no exceptions.
      */
     ExpenseService(ExpenseRequestReader expenseRequestReader, ExpenseRepository expenseRepository,
-            UserTransaction userTransaction, ExpenseDetailsMapper expenseDetailsMapper) {
+            UserTransaction userTransaction, ExpenseDetailsMapper expenseDetailsMapper,
+            AccountService accountService) {
         this.expenseRequestReader = expenseRequestReader;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
         this.expenseDetailsMapper = expenseDetailsMapper;
+        this.accountService = accountService;
     }
 
     /**
@@ -58,7 +63,8 @@ public class ExpenseService {
      * @return the stored expense, and whether this call stored it
      * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link ExpenseRequestReader#read} says, and 409
      *                      {@code EXPENSE_ID_CONFLICT} if the ID belongs to an expense with other
-     *                      values, or to another user's
+     *                      values, or to another user's, and 401 {@code UNAUTHENTICATED} if the account
+     *                      was deleted while the request ran
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
      *                                                              written
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
@@ -66,7 +72,10 @@ public class ExpenseService {
      */
     public AddedExpense add(UUID userId, ExpenseAddRequest request) {
         NewExpense expense = expenseRequestReader.read(request);
-        return userTransaction.execute(userId, () -> insertOrFindSame(userId, expense));
+        return userTransaction.execute(userId, () -> {
+            accountService.holdAccount(userId);
+            return insertOrFindSame(userId, expense);
+        });
     }
 
     /**
@@ -98,7 +107,8 @@ public class ExpenseService {
      * @throws ApiException 404 {@code NOT_FOUND} if the user has no expense with this ID, also if it was
      *                      deleted while the edit ran, 400 {@code INVALID_EXPENSE} if the version or a
      *                      field is refused, and 409 {@code EXPENSE_CHANGED} if the version is not the
-     *                      stored one
+     *                      stored one, and 401 {@code UNAUTHENTICATED} if the account was deleted while
+     *                      the request ran
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
      *                                                              written
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
@@ -106,7 +116,10 @@ public class ExpenseService {
      */
     public ExpenseDetails edit(UUID userId, String id, ExpenseEditRequest request) {
         UUID expenseId = expenseId(id);
-        return userTransaction.execute(userId, () -> update(userId, expenseId, request));
+        return userTransaction.execute(userId, () -> {
+            accountService.holdAccount(userId);
+            return update(userId, expenseId, request);
+        });
     }
 
     /**

@@ -60,6 +60,21 @@ public class ReportingService {
     }
 
     /**
+     * Counts all expenses of a user, of every date, for the profile. It runs in a transaction of its own,
+     * so do not call it inside another one.
+     *
+     * @param userId the user of the session
+     * @return the number, 0 if there is none
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public long expenseCount(UUID userId) {
+        return userTransaction.execute(userId, () -> reportingRepository.expenseCount(userId));
+    }
+
+    /**
      * Gives what the home screen shows of a period: the totals, and the amount of each category in both
      * views (HOME-2, HOME-3, HOME-4). It runs in a transaction of its own, so do not call it inside
      * another one.

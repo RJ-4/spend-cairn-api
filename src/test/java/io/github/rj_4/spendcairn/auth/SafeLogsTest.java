@@ -222,6 +222,42 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the name and the email address of a profile: read with a stored address, whole and masked,
+     * and the name changed, refused and in a body that cannot be read (PROF-1).
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6Prof1NothingAboutTheProfileIsLogged(CapturedOutput output) throws Exception {
+        UUID userId = testData.createUser();
+        jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
+                subject("Profile"), userId, plant("Mailbox") + "@" + plant("Domain") + ".example");
+        // What the masked address shows of the mailbox.
+        secret("pl***@");
+        String token = testData.createSession(userId);
+        secret(token);
+        String authorization = "Bearer " + token;
+        assertStatus(204, LocalHttp.post(port, ACCEPT,
+                "{\"version\": " + LocalHttp.noticeVersion(port) + ", \"adult\": true}", authorization));
+
+        HttpResponse<String> profile = LocalHttp.get(port, ME, authorization);
+        assertStatus(200, profile);
+        assertThat(profile.body()).contains("pl***@plantedDomain.example").doesNotContain("plantedMailbox");
+        assertStatus(200, LocalHttp.patch(port, ME, "{\"displayName\": \"" + plant("NewName") + "\"}", authorization));
+        for (String body : List.of("{\"displayName\": \"" + plant("LongName").repeat(5) + "\"}",
+                "{\"displayName\": \"" + plant("ControlName") + "\\u0000\"}",
+                "{\"displayName\": [\"" + plant("ListName") + "\"]}", "{\"displayName\": \"" + plant("BadName"))) {
+            assertStatus(400, LocalHttp.patch(port, ME, body, authorization));
+        }
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=PATCH route=/api/v1/me status=200")
+                .contains("method=PATCH route=/api/v1/me status=400");
+    }
+
+    /**
      * Checks the values of expenses: added, sent again, refused because the ID is taken, also by another
      * user, refused field by field, and in a body that cannot be read.
      *
@@ -414,6 +450,36 @@ class SafeLogsTest {
         assertThat(output.getAll())
                 .contains("method=GET route=/api/v1/reports/summary status=200")
                 .contains("method=GET route=/api/v1/reports/summary status=400");
+    }
+
+    /**
+     * Checks the deletion of an account that holds a name, a login and an expense, and the request with
+     * the ended session that follows (PROF-3).
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6Prof3NothingAboutADeletedAccountIsLogged(CapturedOutput output) throws Exception {
+        UUID userId = testData.createUser();
+        secret(userId.toString());
+        jdbcTemplate.update("UPDATE app_user SET display_name = ? WHERE id = ?", plant("DeletedName"), userId);
+        jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
+                subject(plant("DeletedSubject")), userId, plant("DeletedMail") + "@example.com");
+        UUID expenseId = testData.createExpense(userId);
+        String description = plant("DeletedExpense");
+        userTransaction.execute(userId,
+                () -> jdbcTemplate.update("UPDATE expense SET description = ? WHERE id = ?", description, expenseId));
+        String token = testData.createSession(userId);
+        secret(token);
+
+        assertStatus(204, LocalHttp.send(port, "DELETE", ME, "Bearer " + token));
+        assertStatus(401, LocalHttp.send(port, "DELETE", ME, "Bearer " + token));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=DELETE route=/api/v1/me status=204")
+                .contains("method=DELETE route=none status=401");
     }
 
     /**
