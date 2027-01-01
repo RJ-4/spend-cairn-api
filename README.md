@@ -158,7 +158,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 
 | Parameter | Values |
 |---|---|
-| `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` or `CUSTOM` |
+| `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `ALL_TIME` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
@@ -173,6 +173,15 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/summary?period=WEEK
 ```
 
 It takes `period`, `from` and `to` as the list does, and `back`: how many weeks, months or years before the current one, 1 to 4 digits, with `WEEK`, `CURRENT_MONTH` or `CURRENT_YEAR` only. 0 is the current one, with the days the list takes. Above 0 is the whole week, month or year. The answer has `from`, `to`, `hasExpenses`, `totals` as the list has them, and `myExpenseCategories` and `totalPaidCategories`: each entry has a `category` and an `amount`, largest first, without amounts of 0.
+
+`GET /api/v1/reports/breakdown` gives the share of each category in a period:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/breakdown" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/breakdown?period=CUSTOM&from=2026-01-01&to=2026-01-31" -Headers $headers
+```
+
+It takes `period`, `from` and `to` as the list does, and no `back`. The answer has `from`, `to`, `hasExpenses`, and `myExpenses` and `totalPaid`: each has a `total` and `categories`, whose entries have a `category`, an `amount` and a `percentage` of that total with one decimal, largest first, without amounts of 0.
 
 Stop the backend with Ctrl+C.
 

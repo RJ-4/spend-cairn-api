@@ -1,7 +1,10 @@
 package io.github.rj_4.spendcairn.reporting.service;
 
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.reporting.model.Breakdown;
+import io.github.rj_4.spendcairn.reporting.model.BreakdownView;
 import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
+import io.github.rj_4.spendcairn.reporting.model.CategoryShare;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
@@ -10,6 +13,7 @@ import io.github.rj_4.spendcairn.reporting.model.Summary;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import io.github.rj_4.spendcairn.reporting.repository.ReportingRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -24,6 +28,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ReportingService {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final ReportingRepository reportingRepository;
     private final UserTransaction userTransaction;
@@ -96,6 +102,45 @@ public class ReportingService {
         return new Summary(range.from(), range.to(), !categories.isEmpty(), totals,
                 largestFirst(categories, Totals::myExpenseAmount),
                 largestFirst(categories, Totals::totalPaidAmount));
+    }
+
+    /**
+     * Gives the amount and percentage of each category in a period, in both views (ANA-1, ANA-6). It runs
+     * in a transaction of its own, so do not call it inside another one.
+     *
+     * @param userId the user of the session
+     * @param range  the days whose expenses count, by their expense date (MON-7)
+     * @return the breakdown. The categories of each view are those of {@link #summary}, in its order.
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public Breakdown breakdown(UUID userId, DateRange range) {
+        List<CategoryTotals> categories = userTransaction.execute(userId,
+                () -> reportingRepository.categoryTotals(userId, range));
+        return new Breakdown(range.from(), range.to(), !categories.isEmpty(),
+                view(categories, Totals::myExpenseAmount), view(categories, Totals::totalPaidAmount));
+    }
+
+    /**
+     * Makes one view of the breakdown. Each percentage is rounded on its own, so they may not add up to
+     * exactly 100 (ANA-1).
+     *
+     * @param categories the totals of each category
+     * @param amount     which amount the view shows
+     * @return the total, and each category whose amount is not 0 with its share of it, rounded half up
+     *         to 1 decimal. With a total of 0 there is no such category, so nothing is divided by 0.
+     *
+     * Throws no exceptions.
+     */
+    private static BreakdownView view(List<CategoryTotals> categories, Function<Totals, BigDecimal> amount) {
+        BigDecimal total = sum(categories, amount);
+        List<CategoryShare> shares = largestFirst(categories, amount).stream()
+                .map(category -> new CategoryShare(category.category(), category.amount(),
+                        category.amount().multiply(HUNDRED).divide(total, 1, RoundingMode.HALF_UP)))
+                .toList();
+        return new BreakdownView(total, shares);
     }
 
     /**
