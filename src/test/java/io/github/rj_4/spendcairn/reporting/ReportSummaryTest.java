@@ -9,16 +9,22 @@ import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -35,15 +41,20 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The home summary through the API (MON-10, HOME-1 to HOME-4, HOME-6). Today in India is Friday 15
- * March 2024, a leap year, unless a test moves the clock. It is in the past, so that the sessions that
- * {@link TestData} creates now have not ended. Expenses are written straight to the database.
+ * The home summary through the API (HOME-1 to HOME-4, HOME-6), and that every report gives the same totals
+ * (MON-10): for random expenses, home, the list, the breakdown, the trend and the comparison must each give
+ * what the simple calculation of this class gives. Today in India is Friday 15 March 2024, a leap year,
+ * unless a test moves the clock. It is in the past, so that the sessions that {@link TestData} creates now
+ * have not ended. Expenses are written straight to the database.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReportSummaryTest {
 
     private static final String SUMMARY = "/api/v1/reports/summary";
     private static final String EXPENSES = "/api/v1/expenses";
+    private static final String BREAKDOWN = "/api/v1/reports/breakdown";
+    private static final String TREND = "/api/v1/reports/trend";
+    private static final String COMPARISON = "/api/v1/reports/comparison";
 
     /** Midnight in India at the start of 15 March 2024, which in UTC is still the 14th. */
     private static final Instant NOW = Instant.parse("2024-03-14T18:30:00Z");
@@ -144,12 +155,7 @@ class ReportSummaryTest {
                 earlier("period=CURRENT_YEAR&back=30", "1994-01-01", "1994-12-31"));
 
         Random random = new Random(SEED);
-        List<Row> rows = new ArrayList<>();
-        LocalDate first = LocalDate.of(2022, 1, 1);
-        int days = (int) (LocalDate.of(2024, 4, 1).toEpochDay() - first.toEpochDay());
-        for (int number = 0; number < 900; number++) {
-            rows.add(randomRow(random, first.plusDays(random.nextInt(days))));
-        }
+        List<Row> rows = randomRows(random);
         // One on the first and last day of each period, and one on the days around it.
         for (Case period : cases) {
             if (period.from().getYear() >= 2022) {
@@ -164,8 +170,7 @@ class ReportSummaryTest {
         insert(testData.createUser(), rows.subList(0, 200));
 
         for (Case period : cases) {
-            // Every request counts towards 100 in a minute.
-            ((MovableClock) clock).move(Duration.ofSeconds(61));
+            nextMinute();
             String at = "seed " + SEED + ", " + period.query();
             List<Row> inPeriod = rows.stream()
                     .filter(row -> !row.date().isBefore(period.from()) && !row.date().isAfter(period.to()))
@@ -221,6 +226,123 @@ class ReportSummaryTest {
                 LocalHttp.get(port, EXPENSES + "?period=ALL_TIME&category=TRAVEL", authorization));
         assertThat(travel.get("totals").get("myExpenseAmount").asString()).isEqualTo("150.00");
         assertThat(travel.get("expenses").size()).isEqualTo(1);
+    }
+
+    /**
+     * For random expenses, the breakdown of each period gives the totals, categories and percentages of the
+     * simple calculation, in both views, and home and the list give the same for those days (ANA-1, ANA-6).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon10Ana1Ana6BreakdownMatchesASimpleCalculationAndAgreesWithHomeAndList() throws Exception {
+        List<Case> cases = List.of(
+                current("", "2024-03-01", "2024-03-15"),
+                current("period=CURRENT_MONTH", "2024-03-01", "2024-03-15"),
+                current("period=PREVIOUS_MONTH", "2024-02-01", "2024-02-29"),
+                current("period=CURRENT_YEAR", "2024-01-01", "2024-03-15"),
+                current("period=LAST_YEAR", "2023-01-01", "2023-12-31"),
+                current("period=ALL_TIME", "1900-01-01", "2024-03-15"),
+                current("period=CUSTOM&from=2022-06-01&to=2022-06-30", "2022-06-01", "2022-06-30"),
+                current("period=CUSTOM&from=2024-01-31&to=2024-03-01", "2024-01-31", "2024-03-01"),
+                current("period=CUSTOM&from=2024-02-29&to=2024-02-29", "2024-02-29", "2024-02-29"),
+                // Before the first expense.
+                current("period=CUSTOM&from=2019-01-01&to=2019-12-31", "2019-01-01", "2019-12-31"));
+        List<Row> rows = insertRandomExpenses();
+
+        for (Case period : cases) {
+            nextMinute();
+            String at = "seed " + SEED + ", " + period.query();
+            List<Row> inPeriod = between(rows, period.from(), period.to());
+
+            assertThat(report(BREAKDOWN, period.query())).as(at).isEqualTo(tree(Map.of(
+                    "from", period.from().toString(),
+                    "to", period.to().toString(),
+                    "hasExpenses", !inPeriod.isEmpty(),
+                    "myExpenses", breakdownView(inPeriod, Row::myExpense),
+                    "totalPaid", breakdownView(inPeriod, Row::paid))));
+            assertThat(summary(period.query())).as(at).isEqualTo(expectedSummary(period, inPeriod));
+            assertThat(report(EXPENSES, period.listQuery()).get("totals")).as(at).isEqualTo(tree(totals(inPeriod)));
+        }
+    }
+
+    /**
+     * For random expenses, the trend of past months and of the current one gives the amounts of the simple
+     * calculation for every day and month, in both views, and the list gives the same totals for the month
+     * and for the year (ANA-2, ANA-6). Expenses dated after today count in neither.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon10Ana2Ana6TrendMatchesASimpleCalculationAndAgreesWithTheList() throws Exception {
+        LocalDate today = LocalDate.of(2024, 3, 15);
+        List<Row> rows = insertRandomExpenses();
+
+        for (String text : List.of("", "2024-03", "2024-02", "2024-01", "2023-12", "2023-02", "2022-01",
+                "2021-06")) {
+            nextMinute();
+            String at = "seed " + SEED + ", month " + text;
+            YearMonth month = text.isEmpty() ? YearMonth.from(today) : YearMonth.parse(text);
+            LocalDate from = month.atDay(1);
+            LocalDate to = earlierOf(month.atEndOfMonth(), today);
+            LocalDate yearFrom = LocalDate.of(month.getYear(), 1, 1);
+            LocalDate yearTo = earlierOf(LocalDate.of(month.getYear(), 12, 31), today);
+
+            List<Map<String, String>> days = new ArrayList<>();
+            for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+                days.add(viewAmounts("date", date.toString(), between(rows, date, date)));
+            }
+            List<Map<String, String>> months = new ArrayList<>();
+            for (YearMonth each = YearMonth.from(yearFrom); !each.isAfter(YearMonth.from(yearTo));
+                    each = each.plusMonths(1)) {
+                months.add(viewAmounts("month", each.toString(),
+                        between(rows, each.atDay(1), earlierOf(each.atEndOfMonth(), today))));
+            }
+            List<Row> inMonth = between(rows, from, to);
+            List<Row> inYear = between(rows, yearFrom, yearTo);
+
+            assertThat(report(TREND, text.isEmpty() ? "" : "month=" + text)).as(at).isEqualTo(tree(Map.of(
+                    "month", month.toString(),
+                    "from", from.toString(),
+                    "to", to.toString(),
+                    "days", days,
+                    "dayTotals", viewAmounts(null, null, inMonth),
+                    "months", months,
+                    "yearTotals", viewAmounts(null, null, inYear))));
+            assertThat(listTotals(from, to)).as(at).isEqualTo(tree(totals(inMonth)));
+            assertThat(listTotals(yearFrom, yearTo)).as(at).isEqualTo(tree(totals(inYear)));
+        }
+    }
+
+    /**
+     * For random expenses, the comparison of past months and of the current one gives the totals, changes,
+     * percentages and categories of the simple calculation, in both views, and the list gives the same
+     * totals for the days of both months. Today is first 15 March, then 31 March, when February is shorter
+     * (ANA-3 to ANA-6).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon10Ana3Ana4Ana6ComparisonMatchesASimpleCalculationAndAgreesWithTheList() throws Exception {
+        List<Row> rows = insertRandomExpenses();
+
+        checkComparisons(rows, List.of(
+                compared("", "2024-03-01", "2024-03-15", "2024-02-01", "2024-02-15"),
+                compared("month=2024-03&with=2023-03", "2024-03-01", "2024-03-15", "2023-03-01", "2023-03-15"),
+                compared("month=2024-03&with=2020-03", "2024-03-01", "2024-03-15", "2020-03-01", "2020-03-15"),
+                compared("month=2024-02", "2024-02-01", "2024-02-29", "2024-01-01", "2024-01-31"),
+                compared("month=2024-02&with=2023-02", "2024-02-01", "2024-02-29", "2023-02-01", "2023-02-28"),
+                compared("month=2024-01", "2024-01-01", "2024-01-31", "2023-12-01", "2023-12-31"),
+                compared("month=2023-04", "2023-04-01", "2023-04-30", "2023-03-01", "2023-03-31"),
+                compared("month=2023-02&with=2022-02", "2023-02-01", "2023-02-28", "2022-02-01", "2022-02-28"),
+                // No expense in December 2021.
+                compared("month=2022-01", "2022-01-01", "2022-01-31", "2021-12-01", "2021-12-31")));
+
+        moveTo(Instant.parse("2024-03-30T18:30:00Z"));
+        checkComparisons(rows, List.of(
+                compared("", "2024-03-01", "2024-03-31", "2024-02-01", "2024-02-29"),
+                compared("month=2024-03&with=2023-03", "2024-03-01", "2024-03-31", "2023-03-01", "2023-03-31"),
+                compared("month=2024-03&with=2020-03", "2024-03-01", "2024-03-31", "2020-03-01", "2020-03-31")));
     }
 
     /**
@@ -437,6 +559,24 @@ class ReportSummaryTest {
     }
 
     /**
+     * Makes 900 random expenses on random days from 2022 to March 2024.
+     *
+     * @param random the source of chance, which the caller may go on to use
+     * @return the expenses, in a list that the caller may add to
+     *
+     * Throws no exceptions.
+     */
+    private static List<Row> randomRows(Random random) {
+        List<Row> rows = new ArrayList<>();
+        LocalDate first = LocalDate.of(2022, 1, 1);
+        int days = (int) (LocalDate.of(2024, 4, 1).toEpochDay() - first.toEpochDay());
+        for (int number = 0; number < 900; number++) {
+            rows.add(randomRow(random, first.plusDays(random.nextInt(days))));
+        }
+        return rows;
+    }
+
+    /**
      * Makes an expense with random amounts, category and repayment status, among them gift cards that
      * cost nothing, costs that all come back, and now and then an amount in crores.
      *
@@ -530,6 +670,303 @@ class ReportSummaryTest {
      */
     private static Case earlier(String query, String from, String to) {
         return new Case(query, "period=CUSTOM&from=" + from + "&to=" + to, from, to);
+    }
+
+    /**
+     * Gives the test's user random expenses from 2022 to March 2024, and a few of March 2020, so that March
+     * has an earlier year with few categories, one of which is only in "Total paid". One is on each day at
+     * the start and end of a month that the analysis tests cut at. Another user gets some of the same days,
+     * which count nowhere.
+     *
+     * @return the expenses of the test's user
+     * @throws org.springframework.dao.DataAccessException if a row cannot be written
+     */
+    private List<Row> insertRandomExpenses() {
+        Random random = new Random(SEED);
+        List<Row> rows = randomRows(random);
+        for (String date : List.of("2022-01-01", "2023-02-28", "2023-03-01", "2023-12-31", "2024-01-01",
+                "2024-02-15", "2024-02-16", "2024-02-29", "2024-03-01", "2024-03-15", "2024-03-16",
+                "2024-03-31")) {
+            rows.add(randomRow(random, LocalDate.parse(date)));
+        }
+        rows.add(row("2020-03-01", "DINING", "100", "100", "0", null));
+        rows.add(row("2020-03-31", "TRAVEL", "200", "200", "200", "PENDING"));
+        insert(userId, rows);
+        insert(testData.createUser(), rows.subList(0, 200));
+        return rows;
+    }
+
+    /**
+     * Checks comparisons against the simple calculation, and the totals of their days against the list.
+     *
+     * @param rows  all expenses of the test's user
+     * @param cases the comparisons, with the days that today's date gives them
+     * @throws IOException          if a request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     * @throws AssertionError       if an answer is not the expected one
+     */
+    private void checkComparisons(List<Row> rows, List<Compared> cases) throws IOException, InterruptedException {
+        for (Compared each : cases) {
+            nextMinute();
+            String at = "seed " + SEED + ", " + each.query() + " to " + each.to();
+            YearMonth month = YearMonth.from(each.from());
+            List<Row> inMonth = between(rows, each.from(), each.to());
+            List<Row> earlier = between(rows, each.withFrom(), each.withTo());
+            List<String> otherYears = rows.stream()
+                    .map(row -> YearMonth.from(row.date()))
+                    .filter(other -> other.getMonth() == month.getMonth() && other.isBefore(month))
+                    .distinct()
+                    .sorted(Comparator.reverseOrder())
+                    .map(YearMonth::toString)
+                    .toList();
+            Map<String, Object> expected = new HashMap<>();
+            expected.put("month", month.toString());
+            expected.put("with", YearMonth.from(each.withFrom()).toString());
+            expected.put("from", each.from().toString());
+            expected.put("to", each.to().toString());
+            expected.put("withFrom", each.withFrom().toString());
+            expected.put("withTo", each.withTo().toString());
+            expected.put("hasEarlierData", !earlier.isEmpty());
+            expected.put("otherYears", otherYears);
+            expected.put("myExpenses", comparisonView(inMonth, earlier, Row::myExpense));
+            expected.put("totalPaid", comparisonView(inMonth, earlier, Row::paid));
+
+            assertThat(report(COMPARISON, each.query())).as(at).isEqualTo(tree(expected));
+            assertThat(listTotals(each.from(), each.to())).as(at).isEqualTo(tree(totals(inMonth)));
+            assertThat(listTotals(each.withFrom(), each.withTo())).as(at).isEqualTo(tree(totals(earlier)));
+        }
+    }
+
+    /**
+     * Works out one view of the breakdown.
+     *
+     * @param rows   the expenses of the period
+     * @param amount which amount of an expense the view shows
+     * @return the total, and each category with its sum and its share of the total
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    private static Map<String, Object> breakdownView(List<Row> rows, Function<Row, BigDecimal> amount) {
+        BigDecimal total = sum(rows, amount);
+        List<Map<String, String>> categories = categories(rows, amount).stream()
+                .map(category -> Map.of("category", category.get("category"), "amount", category.get("amount"),
+                        "percentage", percentage(new BigDecimal(category.get("amount")), total)))
+                .toList();
+        return Map.of("total", text(total), "categories", categories);
+    }
+
+    /**
+     * Works out one view of a comparison.
+     *
+     * @param rows    the expenses of the shown days
+     * @param earlier those of the other days
+     * @param amount  which amount of an expense the view shows
+     * @return the totals with their change, and the same for each category that has an amount on a side:
+     *         largest amount first, then largest earlier amount, then from A to Z
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    private static Map<String, Object> comparisonView(List<Row> rows, List<Row> earlier,
+            Function<Row, BigDecimal> amount) {
+        Set<String> codes = new TreeSet<>();
+        rows.forEach(row -> codes.add(row.category()));
+        earlier.forEach(row -> codes.add(row.category()));
+        Function<String, BigDecimal> now = code -> sum(ofCategory(rows, code), amount);
+        Function<String, BigDecimal> before = code -> sum(ofCategory(earlier, code), amount);
+        List<Map<String, Object>> categories = codes.stream()
+                .filter(code -> now.apply(code).signum() != 0 || before.apply(code).signum() != 0)
+                // The sort keeps the order from A to Z of categories with equal amounts.
+                .sorted((one, other) -> {
+                    int byAmount = now.apply(other).compareTo(now.apply(one));
+                    return byAmount != 0 ? byAmount : before.apply(other).compareTo(before.apply(one));
+                })
+                .map(code -> {
+                    Map<String, Object> category = change("amount", "withAmount", now.apply(code),
+                            before.apply(code));
+                    category.put("category", code);
+                    return category;
+                })
+                .toList();
+        Map<String, Object> view = change("total", "withTotal", sum(rows, amount), sum(earlier, amount));
+        view.put("categories", categories);
+        return view;
+    }
+
+    /**
+     * Works out the change between two amounts.
+     *
+     * @param name       the name of the later amount in the answer
+     * @param withName   the name of the earlier one
+     * @param amount     the later amount
+     * @param withAmount the earlier one
+     * @return both, their difference, and its percentage of the earlier one, null if that is 0 (ANA-5)
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    private static Map<String, Object> change(String name, String withName, BigDecimal amount,
+            BigDecimal withAmount) {
+        Map<String, Object> change = new HashMap<>();
+        change.put(name, text(amount));
+        change.put(withName, text(withAmount));
+        change.put("change", text(amount.subtract(withAmount)));
+        change.put("percentage",
+                withAmount.signum() == 0 ? null : percentage(amount.subtract(withAmount), withAmount));
+        return change;
+    }
+
+    /**
+     * Writes a part of a whole as the API writes a percentage.
+     *
+     * @param part  the part
+     * @param whole the whole, not 0
+     * @return the percentage, rounded half up to 1 decimal
+     * @throws ArithmeticException if the whole is 0
+     */
+    private static String percentage(BigDecimal part, BigDecimal whole) {
+        return part.movePointRight(2).divide(whole, 1, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /**
+     * Works out the two amounts of a day, a month or a total of the trend.
+     *
+     * @param key   the name of the day or month in the answer, or null for a total
+     * @param value the day or month, or null for a total
+     * @param rows  the expenses that count
+     * @return the amounts of both views, with the day or month if one is given
+     * @throws ArithmeticException if an amount has more than 2 decimals
+     */
+    private static Map<String, String> viewAmounts(String key, String value, List<Row> rows) {
+        Map<String, String> amounts = new HashMap<>();
+        amounts.put("myExpenseAmount", text(sum(rows, Row::myExpense)));
+        amounts.put("totalPaidAmount", text(sum(rows, Row::paid)));
+        if (key != null) {
+            amounts.put(key, value);
+        }
+        return amounts;
+    }
+
+    /**
+     * Adds up one amount of expenses.
+     *
+     * @param rows   the expenses
+     * @param amount which amount
+     * @return the sum, 0 if there is no expense
+     *
+     * Throws no exceptions.
+     */
+    private static BigDecimal sum(List<Row> rows, Function<Row, BigDecimal> amount) {
+        return rows.stream().map(amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Picks the expenses of some days.
+     *
+     * @param rows the expenses
+     * @param from the first day
+     * @param to   the last day
+     * @return those dated from {@code from} to {@code to}, both included
+     *
+     * Throws no exceptions.
+     */
+    private static List<Row> between(List<Row> rows, LocalDate from, LocalDate to) {
+        return rows.stream().filter(row -> !row.date().isBefore(from) && !row.date().isAfter(to)).toList();
+    }
+
+    /**
+     * Picks the expenses of a category.
+     *
+     * @param rows     the expenses
+     * @param category its code
+     * @return those of the category
+     *
+     * Throws no exceptions.
+     */
+    private static List<Row> ofCategory(List<Row> rows, String category) {
+        return rows.stream().filter(row -> row.category().equals(category)).toList();
+    }
+
+    /**
+     * Gives the earlier of two days.
+     *
+     * @param one   a day
+     * @param other another day
+     * @return the earlier one
+     *
+     * Throws no exceptions.
+     */
+    private static LocalDate earlierOf(LocalDate one, LocalDate other) {
+        return one.isBefore(other) ? one : other;
+    }
+
+    /**
+     * Moves the clock past a minute, because every request counts towards 100 in a minute.
+     *
+     * Throws no exceptions.
+     */
+    private void nextMinute() {
+        ((MovableClock) clock).move(Duration.ofSeconds(61));
+    }
+
+    /**
+     * Turns an expected answer into JSON, to compare it with a real one.
+     *
+     * @param value the answer as maps and lists
+     * @return the JSON
+     * @throws IllegalArgumentException if the value cannot be written as JSON
+     */
+    private JsonNode tree(Object value) {
+        return objectMapper.valueToTree(value);
+    }
+
+    /**
+     * Asks an endpoint for a report of the test's user and checks that it is given.
+     *
+     * @param path  the endpoint
+     * @param query the parameters without their {@code ?}, or an empty string
+     * @return the answer's body
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private JsonNode report(String path, String query) throws IOException, InterruptedException {
+        return body(200, LocalHttp.get(port, path + "?" + query, authorization));
+    }
+
+    /**
+     * Asks the list for the totals of some days.
+     *
+     * @param from the first day
+     * @param to   the last day
+     * @return the totals
+     * @throws IOException          if the request cannot be sent, or no answer arrives in time
+     * @throws InterruptedException if the thread is interrupted while waiting
+     */
+    private JsonNode listTotals(LocalDate from, LocalDate to) throws IOException, InterruptedException {
+        return report(EXPENSES, "period=CUSTOM&from=" + from + "&to=" + to).get("totals");
+    }
+
+    /**
+     * Makes a comparison to check.
+     *
+     * @param query    its parameters
+     * @param from     the first day of the shown month
+     * @param to       the last day that counts
+     * @param withFrom the first day of the other month
+     * @param withTo   the last day of it that counts
+     * @return the case
+     * @throws java.time.format.DateTimeParseException if a text is no date
+     */
+    private static Compared compared(String query, String from, String to, String withFrom, String withTo) {
+        return new Compared(query, LocalDate.parse(from), LocalDate.parse(to), LocalDate.parse(withFrom),
+                LocalDate.parse(withTo));
+    }
+
+    /**
+     * A comparison to check.
+     *
+     * @param query    its parameters
+     * @param from     the first day of the shown month
+     * @param to       the last day that counts
+     * @param withFrom the first day of the other month
+     * @param withTo   the last day of it that counts
+     */
+    private record Compared(String query, LocalDate from, LocalDate to, LocalDate withFrom, LocalDate withTo) {
     }
 
     /**
