@@ -67,7 +67,8 @@ class OtherUsersDataTest {
             "POST /api/v1/me/notice-acceptance",
             "GET /api/v1/expenses",
             "POST /api/v1/expenses",
-            "GET /api/v1/reports/summary");
+            "GET /api/v1/reports/summary",
+            "GET /api/v1/reports/breakdown");
 
     @LocalServerPort
     private int port;
@@ -216,6 +217,31 @@ class OtherUsersDataTest {
         assertThat(others.body()).contains("\"hasExpenses\":false", "\"myExpenseAmount\":\"0.00\"",
                 "\"totalPaidAmount\":\"0.00\"", "\"pendingBackAmount\":\"0.00\"", "\"myExpenseCategories\":[]",
                 "\"totalPaidCategories\":[]");
+    }
+
+    /**
+     * The breakdown of a user counts none of another user's expenses, in either view (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Ana1TheBreakdownCountsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Dated 15 January 2026.
+        testData.createExpense(owner);
+        String breakdown = "/api/v1/reports/breakdown?period=CUSTOM&from=2026-01-01&to=2026-01-31";
+
+        assertThat(LocalHttp.get(port, breakdown, ownerAuthorization).body())
+                .contains("\"hasExpenses\":true", "\"total\":\"500.00\"");
+        HttpResponse<String> others = LocalHttp.get(port, breakdown, otherAuthorization);
+
+        assertThat(others.statusCode()).isEqualTo(200);
+        assertThat(others.body()).contains("\"hasExpenses\":false",
+                "\"myExpenses\":{\"total\":\"0.00\",\"categories\":[]}",
+                "\"totalPaid\":{\"total\":\"0.00\",\"categories\":[]}");
     }
 
     /**

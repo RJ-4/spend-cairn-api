@@ -125,7 +125,7 @@ class ReportingRepositoryTest {
 
     /**
      * The category totals that name another user are none, and those that name the owner are one for each
-     * category with an expense in the period.
+     * category with an expense in the period. The home summary and the breakdown read them (HOME-4, ANA-1).
      *
      * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
      */
