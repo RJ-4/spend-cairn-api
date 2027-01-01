@@ -34,7 +34,6 @@ class ReportController {
     private final BreakdownResponseMapper breakdownResponseMapper;
     private final ComparisonResolver comparisonResolver;
     private final ComparisonResponseMapper comparisonResponseMapper;
-
     private final TrendResponseMapper trendResponseMapper;
 
     /**
