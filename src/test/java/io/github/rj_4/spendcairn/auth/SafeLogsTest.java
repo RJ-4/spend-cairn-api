@@ -489,6 +489,40 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the parameters of the comparison and what it shows: one that succeeds, and each parameter
+     * refused.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutTheComparisonIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        // Months and an amount that nothing else would write.
+        for (String value : List.of("1945-03-01", "1945-02", "1945-03", "6420975.31")) {
+            secret(value);
+        }
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of(
+                "id", UUID.randomUUID().toString(), "date", "1945-03-01", "description", plant("Compared"),
+                "paymentMode", "UPI", "billAmount", "6420975.31")),
+                authorization));
+        String comparison = "/api/v1/reports/comparison";
+
+        HttpResponse<String> found = LocalHttp.get(port, comparison + "?month=1945-03&with=1945-02", authorization);
+        assertStatus(200, found);
+        assertThat(found.body()).contains("6420975.31");
+
+        for (String query : List.of("month=" + plant("ComparisonMonth"), "with=" + plant("ComparisonWith"))) {
+            assertStatus(400, LocalHttp.get(port, comparison + "?" + query, authorization));
+        }
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/reports/comparison status=200")
+                .contains("method=GET route=/api/v1/reports/comparison status=400");
+    }
+
+    /**
      * Checks the deletion of an account that holds a name, a login and an expense, and the request with
      * the ended session that follows (PROF-3).
      *

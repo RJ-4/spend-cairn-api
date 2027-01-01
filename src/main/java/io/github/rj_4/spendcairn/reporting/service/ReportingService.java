@@ -4,8 +4,12 @@ import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.Breakdown;
 import io.github.rj_4.spendcairn.reporting.model.BreakdownView;
 import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
+import io.github.rj_4.spendcairn.reporting.model.CategoryChange;
 import io.github.rj_4.spendcairn.reporting.model.CategoryShare;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
+import io.github.rj_4.spendcairn.reporting.model.Comparison;
+import io.github.rj_4.spendcairn.reporting.model.ComparisonDates;
+import io.github.rj_4.spendcairn.reporting.model.ComparisonView;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
@@ -15,11 +19,15 @@ import io.github.rj_4.spendcairn.reporting.repository.ReportingRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -121,6 +129,96 @@ public class ReportingService {
                 () -> reportingRepository.categoryTotals(userId, range));
         return new Breakdown(range.from(), range.to(), !categories.isEmpty(),
                 view(categories, Totals::myExpenseAmount), view(categories, Totals::totalPaidAmount));
+    }
+
+    /**
+     * Compares two months, overall and per category, in both views (ANA-3, ANA-5, ANA-6). It runs in a
+     * transaction of its own, so do not call it inside another one.
+     *
+     * @param userId the user of the session
+     * @param dates  the two months, and the days of each that count, by their expense date (MON-7)
+     * @return the comparison, with its totals and categories also if the other days have no expense
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public Comparison comparison(UUID userId, ComparisonDates dates) {
+        return userTransaction.execute(userId, () -> {
+            List<CategoryTotals> categories = reportingRepository.categoryTotals(userId, dates.range());
+            List<CategoryTotals> earlier = reportingRepository.categoryTotals(userId, dates.withRange());
+            List<YearMonth> otherYears = reportingRepository
+                    .earlierYearsWithMonth(userId, dates.range().from()).stream()
+                    .map(year -> YearMonth.of(year, dates.month().getMonth()))
+                    .toList();
+            return new Comparison(dates.month(), dates.with(), dates.range().from(), dates.range().to(),
+                    dates.withRange().from(), dates.withRange().to(), !earlier.isEmpty(), otherYears,
+                    comparisonView(categories, earlier, Totals::myExpenseAmount),
+                    comparisonView(categories, earlier, Totals::totalPaidAmount));
+        });
+    }
+
+    /**
+     * Makes one view of the comparison.
+     *
+     * @param categories the totals of each category of the shown month
+     * @param earlier    those of the other month
+     * @param amount     which amount the view shows
+     * @return the totals and their change, and the same for each category whose amount is not 0 in one of
+     *         the months: largest amount first, then largest amount of the other month, then by code
+     *
+     * Throws no exceptions.
+     */
+    private static ComparisonView comparisonView(List<CategoryTotals> categories, List<CategoryTotals> earlier,
+            Function<Totals, BigDecimal> amount) {
+        Map<String, BigDecimal> amounts = byCategory(categories, amount);
+        Map<String, BigDecimal> withAmounts = byCategory(earlier, amount);
+        List<CategoryChange> changes = Stream.concat(amounts.keySet().stream(), withAmounts.keySet().stream())
+                .distinct()
+                .map(category -> {
+                    BigDecimal now = amounts.getOrDefault(category, BigDecimal.ZERO);
+                    BigDecimal before = withAmounts.getOrDefault(category, BigDecimal.ZERO);
+                    return new CategoryChange(category, now, before, now.subtract(before),
+                            percentageChange(now, before));
+                })
+                .sorted(Comparator.comparing(CategoryChange::amount)
+                        .thenComparing(CategoryChange::withAmount)
+                        .reversed()
+                        .thenComparing(CategoryChange::category))
+                .toList();
+        BigDecimal total = sum(categories, amount);
+        BigDecimal withTotal = sum(earlier, amount);
+        return new ComparisonView(total, withTotal, total.subtract(withTotal),
+                percentageChange(total, withTotal), changes);
+    }
+
+    /**
+     * Gives the amount of each category in one view.
+     *
+     * @param categories the totals of each category
+     * @param amount     which amount the view shows
+     * @return the amount by category code, without amounts of 0
+     *
+     * Throws no exceptions.
+     */
+    private static Map<String, BigDecimal> byCategory(List<CategoryTotals> categories,
+            Function<Totals, BigDecimal> amount) {
+        return largestFirst(categories, amount).stream()
+                .collect(Collectors.toMap(CategoryAmount::category, CategoryAmount::amount));
+    }
+
+    /**
+     * Gives the change between two amounts as a percentage of the earlier one.
+     *
+     * @param amount     the later amount
+     * @param withAmount the earlier one
+     * @return the percentage, rounded half up to 1 decimal, or null if the earlier amount is 0 (ANA-5)
+     *
+     * Throws no exceptions.
+     */
+    private static BigDecimal percentageChange(BigDecimal amount, BigDecimal withAmount) {
+        return withAmount.signum() == 0 ? null
+                : amount.subtract(withAmount).multiply(HUNDRED).divide(withAmount, 1, RoundingMode.HALF_UP);
     }
 
     /**

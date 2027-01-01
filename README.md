@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen, and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -182,6 +182,15 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/breakdown?period=CU
 ```
 
 It takes `period`, `from` and `to` as the list does, and no `back`. The answer has `from`, `to`, `hasExpenses`, and `myExpenses` and `totalPaid`: each has a `total` and `categories`, whose entries have a `category`, an `amount` and a `percentage` of that total with one decimal, largest first, without amounts of 0.
+
+`GET /api/v1/reports/comparison` compares a month with another one:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/comparison" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/comparison?month=2026-03&with=2025-03" -Headers $headers
+```
+
+It takes `month` as `yyyy-MM`, by default the current one, and `with`: the month before, which is the default, or the same month of an earlier year. The answer has `month`, `with`, `from`, `to`, `withFrom`, `withTo`, `hasEarlierData`, `otherYears`, and `myExpenses` and `totalPaid`. Each of the two has `total`, `withTotal`, `change`, `percentage` and `categories`. The current month counts up to today, against the same day numbers of the other month. A `percentage` is `null` where the other amount is 0.
 
 Stop the backend with Ctrl+C.
 
