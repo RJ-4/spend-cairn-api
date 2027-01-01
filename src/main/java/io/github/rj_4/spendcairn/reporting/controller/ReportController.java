@@ -23,15 +23,14 @@ class ReportController {
     private final PeriodResolver periodResolver;
     private final ReportingService reportingService;
     private final SummaryResponseMapper summaryResponseMapper;
-
     private final BreakdownResponseMapper breakdownResponseMapper;
 
     /**
      * Creates the controller.
      *
-     * @param periodResolver        checks the period and turns it into two days
-     * @param reportingService      adds up the expenses
-     * @param summaryResponseMapper turns what the service gives into the answer
+     * @param periodResolver          checks the period and turns it into two days
+     * @param reportingService        adds up the expenses
+     * @param summaryResponseMapper   turns what the service gives into the answer
      * @param breakdownResponseMapper does the same for the breakdown
      *
      * Throws no exceptions.

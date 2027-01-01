@@ -129,8 +129,7 @@ class ReportBreakdownTest {
     }
 
     /**
-     * A percentage has 1 decimal and is rounded half up, also down to 0.0 for a very small share, and one
-     * category alone has 100.0 (ANA-1).
+     * A percentage has 1 decimal and is rounded half up, also down to 0.0 for a very small share (ANA-1).
      *
      * @param smaller    the amount of one category
      * @param larger     the amount of the other
