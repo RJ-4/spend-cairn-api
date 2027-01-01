@@ -6,6 +6,7 @@ import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayAmounts;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
@@ -125,7 +126,7 @@ class ReportingRepositoryTest {
 
     /**
      * The category totals that name another user are none, and those that name the owner are one for each
-     * category with an expense in the period.
+     * category with an expense in the period. The home summary and the breakdown read them (HOME-4, ANA-1).
      *
      * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
      */
@@ -146,6 +147,60 @@ class ReportingRepositoryTest {
             assertThat(categories).extracting(CategoryTotals::category).containsExactly("OTHER");
             assertThat(amounts(categories.getFirst().totals())).containsExactly("300.5", "500.5", "200");
             assertThat(reportingRepository.categoryTotals(owner, later)).isEmpty();
+            return null;
+        });
+    }
+
+    /**
+     * The earlier years that name another user are none. Those of the owner have the same month of an
+     * earlier year, each once and newest first, but not the month itself, a later one or another month
+     * (ANA-3).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void ana3Sec1TheEarlierYearsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        // Made on 15 January 2026.
+        testData.createExpense(owner);
+        testData.createExpense(owner);
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.earlierYearsWithMonth(other, LocalDate.of(2028, 1, 1))).isEmpty();
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2028, 1, 1)))
+                    .containsExactly(2026);
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2026, 1, 1))).isEmpty();
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2028, 2, 1))).isEmpty();
+            return null;
+        });
+    }
+
+    /**
+     * The daily amounts that name another user are none, and those that name the owner are one for each
+     * day with an expense in the period, in both views (ANA-2).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void ana2Sec1TheDailyAmountsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        testData.createExpense(owner, "500", "500", "200", "PENDING");
+        testData.createExpense(owner, "0.50", "0.50", "0", null);
+        LocalDate day = LocalDate.of(2026, 1, 15);
+        DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        DateRange later = new DateRange(day.plusDays(1), LocalDate.of(2026, 12, 31));
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.dailyAmounts(other, year)).isEmpty();
+            List<DayAmounts> days = reportingRepository.dailyAmounts(owner, year);
+            assertThat(days).extracting(DayAmounts::date).containsExactly(day);
+            assertThat(days.getFirst().myExpenseAmount()).isEqualByComparingTo("300.50");
+            assertThat(days.getFirst().totalPaidAmount()).isEqualByComparingTo("500.50");
+            assertThat(reportingRepository.dailyAmounts(owner, later)).isEmpty();
             return null;
         });
     }

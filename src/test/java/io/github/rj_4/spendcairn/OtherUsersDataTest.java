@@ -67,7 +67,10 @@ class OtherUsersDataTest {
             "POST /api/v1/me/notice-acceptance",
             "GET /api/v1/expenses",
             "POST /api/v1/expenses",
-            "GET /api/v1/reports/summary");
+            "GET /api/v1/reports/summary",
+            "GET /api/v1/reports/breakdown",
+            "GET /api/v1/reports/trend",
+            "GET /api/v1/reports/comparison");
 
     @LocalServerPort
     private int port;
@@ -216,6 +219,85 @@ class OtherUsersDataTest {
         assertThat(others.body()).contains("\"hasExpenses\":false", "\"myExpenseAmount\":\"0.00\"",
                 "\"totalPaidAmount\":\"0.00\"", "\"pendingBackAmount\":\"0.00\"", "\"myExpenseCategories\":[]",
                 "\"totalPaidCategories\":[]");
+    }
+
+    /**
+     * The comparison of a user counts none of another user's expenses, in either month or view, and shows
+     * none of their earlier years (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Ana3TheComparisonShowsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Made on 15 January 2026: the shown month of the first address, and the other one of the second.
+        testData.createExpense(owner);
+        String january = "/api/v1/reports/comparison?month=2026-01";
+        String february = "/api/v1/reports/comparison?month=2026-02";
+
+        assertThat(LocalHttp.get(port, january, ownerAuthorization).body()).contains("\"total\":\"500.00\"");
+        assertThat(LocalHttp.get(port, february, ownerAuthorization).body())
+                .contains("\"hasEarlierData\":true", "\"withTotal\":\"500.00\"");
+        for (String comparison : List.of(january, february)) {
+            HttpResponse<String> others = LocalHttp.get(port, comparison, otherAuthorization);
+
+            assertThat(others.statusCode()).isEqualTo(200);
+            assertThat(others.body())
+                    .contains("\"hasEarlierData\":false", "\"otherYears\":[]", "\"categories\":[]")
+                    .doesNotContain("500.00");
+        }
+    }
+
+    /**
+     * The breakdown of a user counts none of another user's expenses, in either view (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Ana1TheBreakdownCountsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Dated 15 January 2026.
+        testData.createExpense(owner);
+        String breakdown = "/api/v1/reports/breakdown?period=CUSTOM&from=2026-01-01&to=2026-01-31";
+
+        assertThat(LocalHttp.get(port, breakdown, ownerAuthorization).body())
+                .contains("\"hasExpenses\":true", "\"total\":\"500.00\"");
+        HttpResponse<String> others = LocalHttp.get(port, breakdown, otherAuthorization);
+
+        assertThat(others.statusCode()).isEqualTo(200);
+        assertThat(others.body()).contains("\"hasExpenses\":false",
+                "\"myExpenses\":{\"total\":\"0.00\",\"categories\":[]}",
+                "\"totalPaid\":{\"total\":\"0.00\",\"categories\":[]}");
+    }
+
+    /**
+     * The trend of a user counts none of another user's expenses, in either view (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Ana2TheTrendCountsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Dated 15 January 2026.
+        testData.createExpense(owner);
+        String trend = "/api/v1/reports/trend?month=2026-01";
+
+        assertThat(LocalHttp.get(port, trend, ownerAuthorization).body()).contains("\"500.00\"");
+        HttpResponse<String> others = LocalHttp.get(port, trend, otherAuthorization);
+
+        assertThat(others.statusCode()).isEqualTo(200);
+        assertThat(others.body()).doesNotContain("500.00")
+                .contains("\"dayTotals\":{\"myExpenseAmount\":\"0.00\",\"totalPaidAmount\":\"0.00\"}",
+                        "\"yearTotals\":{\"myExpenseAmount\":\"0.00\",\"totalPaidAmount\":\"0.00\"}");
     }
 
     /**
