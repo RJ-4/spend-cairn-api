@@ -104,6 +104,7 @@ Sections 3 to 8 of the design explain these.
 - The tests connect as `sc_app`, which cannot read `flyway_schema_history` or change tables. A test that needs the owner's rights uses the data source of the autowired `Flyway` bean: `flyway.getConfiguration().getDataSource()`.
 - To test a database that has gone away, start with the settings in `DatabaseDownTest`: the pool does not connect first, or it fails at once and the test cannot catch a slow answer, and Hibernate gets the dialect, which it otherwise asks the database for.
 - Test money rules through the API against a real PostgreSQL 19, not an in-memory database. The cases are in section 3.2 of the specification.
+- `reporting/ReportSummaryTest` checks home, the list, the breakdown, the trend and the comparison against its own simple calculation of random expenses (MON-10). A new report or total is added there.
 - Tests that use the real PostgreSQL count towards the 80% coverage. Do not replace them with mocks to reach it.
 - `OtherUsersDataTest` reads the application's endpoints and fails until a new one under `/api/` is named in it. One that takes an ID of user data goes in `WITH_ID`, with a body that its owner succeeds with. Never list it under `WITHOUT_ID` to get past the test.
 - Row-level security hides a query that forgot its user filter, so the API tests cannot see it. Add each new query on `expense` to `expense/repository/ExpenseRepositoryTest`, or `reporting/repository/ReportingRepositoryTest` for a report, which run them in the owner's transaction with another user's ID.
