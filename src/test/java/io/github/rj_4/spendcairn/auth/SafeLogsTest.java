@@ -523,6 +523,36 @@ class SafeLogsTest {
     }
 
     /**
+     * Checks the parameter of the trend and what it shows: a month that succeeds, and one refused.
+     *
+     * @param output what is written to the console
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6NothingAboutTheTrendIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        // A month and an amount that nothing else would write.
+        for (String value : List.of("1943-02", "8642013.57")) {
+            secret(value);
+        }
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of(
+                "id", UUID.randomUUID().toString(), "date", "1943-02-01", "description", plant("Broken"),
+                "paymentMode", "UPI", "billAmount", "8642013.57")),
+                authorization));
+        String trend = "/api/v1/reports/trend";
+
+        HttpResponse<String> found = LocalHttp.get(port, trend + "?month=1943-02", authorization);
+        assertStatus(200, found);
+        assertThat(found.body()).contains("8642013.57");
+        assertStatus(400, LocalHttp.get(port, trend + "?month=" + plant("TrendMonth"), authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=GET route=/api/v1/reports/trend status=200")
+                .contains("method=GET route=/api/v1/reports/trend status=400");
+    }
+
+    /**
      * Checks the deletion of an account that holds a name, a login and an expense, and the request with
      * the ended session that follows (PROF-3).
      *

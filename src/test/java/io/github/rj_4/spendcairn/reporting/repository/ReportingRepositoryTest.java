@@ -6,6 +6,7 @@ import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayAmounts;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
@@ -172,6 +173,34 @@ class ReportingRepositoryTest {
                     .containsExactly(2026);
             assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2026, 1, 1))).isEmpty();
             assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2028, 2, 1))).isEmpty();
+            return null;
+        });
+    }
+
+    /**
+     * The daily amounts that name another user are none, and those that name the owner are one for each
+     * day with an expense in the period, in both views (ANA-2).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void ana2Sec1TheDailyAmountsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        testData.createExpense(owner, "500", "500", "200", "PENDING");
+        testData.createExpense(owner, "0.50", "0.50", "0", null);
+        LocalDate day = LocalDate.of(2026, 1, 15);
+        DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        DateRange later = new DateRange(day.plusDays(1), LocalDate.of(2026, 12, 31));
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.dailyAmounts(other, year)).isEmpty();
+            List<DayAmounts> days = reportingRepository.dailyAmounts(owner, year);
+            assertThat(days).extracting(DayAmounts::date).containsExactly(day);
+            assertThat(days.getFirst().myExpenseAmount()).isEqualByComparingTo("300.50");
+            assertThat(days.getFirst().totalPaidAmount()).isEqualByComparingTo("500.50");
+            assertThat(reportingRepository.dailyAmounts(owner, later)).isEmpty();
             return null;
         });
     }

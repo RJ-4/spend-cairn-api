@@ -9,6 +9,7 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
+import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 public class PeriodResolver {
 
     private static final Pattern DATE_FORM = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+
+    private static final Pattern MONTH_FORM = Pattern.compile("[0-9]{4}-[0-9]{2}");
 
     private static final Pattern BACK_FORM = Pattern.compile("[0-9]{1,4}");
 
@@ -101,6 +104,71 @@ public class PeriodResolver {
             throw refused("The period is too far back.");
         }
         return range;
+    }
+
+    /**
+     * Reads a month of the analysis screen.
+     *
+     * @param text the month as {@code yyyy-MM}, or null for the current month in India
+     * @return the month
+     * @throws ApiException 400 {@code INVALID_REQUEST} if it is not a month as {@code yyyy-MM}, or is before
+     *                      1900-01 or after the current month. The text of the refusal repeats nothing.
+     */
+    public YearMonth month(String text) {
+        YearMonth current = YearMonth.from(ClockConfig.todayInIndia(clock));
+        if (text == null) {
+            return current;
+        }
+        if (MONTH_FORM.matcher(text).matches()) {
+            try {
+                YearMonth month = YearMonth.parse(text);
+                if (!month.isBefore(YearMonth.from(DateRange.EARLIEST_DATE)) && !month.isAfter(current)) {
+                    return month;
+                }
+            } catch (DateTimeException noSuchMonth) {
+                // Answered below, as text of another form is.
+            }
+        }
+        throw refused("A month must be yyyy-MM, from 1900-01 to the current one.");
+    }
+
+    /**
+     * Gives the days of a month that has begun.
+     *
+     * @param month the month, not after the current one
+     * @return its first and last day. The current month ends today.
+     *
+     * Throws no exceptions.
+     */
+    public DateRange monthDays(YearMonth month) {
+        return upToToday(month.atDay(1), month.atEndOfMonth());
+    }
+
+    /**
+     * Gives the days of the year of a month that has begun.
+     *
+     * @param month the month, not after the current one
+     * @return the first and last day of its year. The current year ends today.
+     *
+     * Throws no exceptions.
+     */
+    public DateRange yearDays(YearMonth month) {
+        LocalDate first = LocalDate.of(month.getYear(), Month.JANUARY, 1);
+        return upToToday(first, first.with(TemporalAdjusters.lastDayOfYear()));
+    }
+
+    /**
+     * Ends a range that has begun at today, if it would end later.
+     *
+     * @param first its first day, not after today
+     * @param last  its last day
+     * @return the days up to the earlier of {@code last} and today
+     *
+     * Throws no exceptions.
+     */
+    private DateRange upToToday(LocalDate first, LocalDate last) {
+        LocalDate today = ClockConfig.todayInIndia(clock);
+        return new DateRange(first, last.isAfter(today) ? today : last);
     }
 
     /**

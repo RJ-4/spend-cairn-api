@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen, and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, and get the totals and categories of a period for the home screen, see the share of each category (the breakdown), see the spending of each day and month (the trend) and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -182,6 +182,15 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/breakdown?period=CU
 ```
 
 It takes `period`, `from` and `to` as the list does, and no `back`. The answer has `from`, `to`, `hasExpenses`, and `myExpenses` and `totalPaid`: each has a `total` and `categories`, whose entries have a `category`, an `amount` and a `percentage` of that total with one decimal, largest first, without amounts of 0.
+
+`GET /api/v1/reports/trend` gives the spending of each day of a month and each month of its year:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/trend" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/reports/trend?month=2026-01" -Headers $headers
+```
+
+It takes `month` as `yyyy-MM`, from 1900-01 to the current month, which is the default. The answer has `month`, `from`, `to` (today in the current month), `days` with every `date` from `from` to `to`, `dayTotals`, `months` with every `month` of the year up to the current one, and `yearTotals`. Each day, month and total has a `myExpenseAmount` and a `totalPaidAmount`, `0.00` when nothing was spent.
 
 `GET /api/v1/reports/comparison` compares a month with another one:
 

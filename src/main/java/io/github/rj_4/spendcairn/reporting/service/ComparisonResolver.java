@@ -1,36 +1,31 @@
 package io.github.rj_4.spendcairn.reporting.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
-import io.github.rj_4.spendcairn.common.ClockConfig;
 import io.github.rj_4.spendcairn.reporting.model.ComparisonDates;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns the months of a comparison into the days of each that count (ANA-3, ANA-4). "Today" is the date
- * in India.
+ * Turns the months of a comparison into the days of each that count (ANA-3, ANA-4). {@link PeriodResolver}
+ * reads the months and tells what "today" is.
  */
 @Component
 public class ComparisonResolver {
 
-    private static final Pattern MONTH_FORM = Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])");
-
-    private final Clock clock;
+    private final PeriodResolver periodResolver;
 
     /**
      * Creates the resolver.
      *
-     * @param clock tells the time, from which today's date in India follows
+     * @param periodResolver reads a month and gives its days so far
      *
      * Throws no exceptions.
      */
-    ComparisonResolver(Clock clock) {
-        this.clock = clock;
+    ComparisonResolver(PeriodResolver periodResolver) {
+        this.periodResolver = periodResolver;
     }
 
     /**
@@ -48,41 +43,18 @@ public class ComparisonResolver {
      *                      text of the refusal repeats nothing.
      */
     public ComparisonDates resolve(String month, String with) {
-        LocalDate today = ClockConfig.todayInIndia(clock);
-        YearMonth current = YearMonth.from(today);
-        YearMonth shown = month == null ? current : month(month);
-        if (shown.isAfter(current)) {
-            throw refused("The month must not be after the current one.");
-        }
-        YearMonth other = with == null ? shown.minusMonths(1) : month(with);
+        YearMonth shown = periodResolver.month(month);
+        // The month before 1900-01 is not sent, so it does not go through the check of a sent month.
+        YearMonth other = with == null ? shown.minusMonths(1) : periodResolver.month(with);
         boolean sameMonthOfEarlierYear = other.getMonth() == shown.getMonth() && other.isBefore(shown);
         if (with != null && !sameMonthOfEarlierYear && !other.equals(shown.minusMonths(1))) {
             throw refused("Compare with the month before, or the same month of an earlier year.");
         }
-        boolean running = shown.equals(current);
-        LocalDate to = running ? today : shown.atEndOfMonth();
-        // A past month is whole on both sides, even if the other month is longer.
-        int lastDay = running ? Math.min(today.getDayOfMonth(), other.lengthOfMonth()) : other.lengthOfMonth();
-        return new ComparisonDates(shown, other, new DateRange(shown.atDay(1), to),
-                new DateRange(other.atDay(1), other.atDay(lastDay)));
-    }
-
-    /**
-     * Reads a month.
-     *
-     * @param text what was sent
-     * @return the month
-     * @throws ApiException 400 {@code INVALID_REQUEST} if it is not a month as {@code yyyy-MM}, or before
-     *                      1900-01
-     */
-    private static YearMonth month(String text) {
-        if (MONTH_FORM.matcher(text).matches()) {
-            YearMonth month = YearMonth.parse(text);
-            if (!month.isBefore(YearMonth.from(DateRange.EARLIEST_DATE))) {
-                return month;
-            }
-        }
-        throw refused("A month must be yyyy-MM, from 1900-01.");
+        DateRange range = periodResolver.monthDays(shown);
+        // A past month is whole on both sides, even if the other month is longer. The current one ends today.
+        int lastDay = shown.equals(periodResolver.month(null))
+                ? Math.min(range.to().getDayOfMonth(), other.lengthOfMonth()) : other.lengthOfMonth();
+        return new ComparisonDates(shown, other, range, new DateRange(other.atDay(1), other.atDay(lastDay)));
     }
 
     /**

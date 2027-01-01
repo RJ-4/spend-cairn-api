@@ -50,7 +50,8 @@ class ComparisonResolverTest {
     })
     void ana4TheDaysOfBothMonths(Instant now, String month, String with, LocalDate from, LocalDate to,
             LocalDate withFrom, LocalDate withTo) {
-        ComparisonDates dates = new ComparisonResolver(Clock.fixed(now, ZoneOffset.UTC)).resolve(month, with);
+        ComparisonDates dates = new ComparisonResolver(new PeriodResolver(Clock.fixed(now, ZoneOffset.UTC)))
+                .resolve(month, with);
 
         assertThat(dates).isEqualTo(new ComparisonDates(YearMonth.from(from), YearMonth.from(withFrom),
                 new DateRange(from, to), new DateRange(withFrom, withTo)));
