@@ -152,6 +152,32 @@ class ReportingRepositoryTest {
     }
 
     /**
+     * The earlier years that name another user are none. Those of the owner have the same month of an
+     * earlier year, each once and newest first, but not the month itself, a later one or another month
+     * (ANA-3).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void ana3Sec1TheEarlierYearsNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        // Made on 15 January 2026.
+        testData.createExpense(owner);
+        testData.createExpense(owner);
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.earlierYearsWithMonth(other, LocalDate.of(2028, 1, 1))).isEmpty();
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2028, 1, 1)))
+                    .containsExactly(2026);
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2026, 1, 1))).isEmpty();
+            assertThat(reportingRepository.earlierYearsWithMonth(owner, LocalDate.of(2028, 2, 1))).isEmpty();
+            return null;
+        });
+    }
+
+    /**
      * The daily amounts that name another user are none, and those that name the owner are one for each
      * day with an expense in the period, in both views (ANA-2).
      *

@@ -33,6 +33,15 @@ public class ReportingRepository {
     /** How many expenses a user has, on any date. */
     private static final String COUNT = "SELECT count(*) FROM expense WHERE user_id = :userId";
 
+    /** The years before a day in which the month of that day has an expense. */
+    private static final String EARLIER_YEARS_WITH_MONTH = """
+            SELECT DISTINCT CAST(extract(YEAR FROM expense_date) AS integer)
+            FROM expense
+            WHERE user_id = :userId AND expense_date < :monthStart
+                AND extract(MONTH FROM expense_date) = :month
+            ORDER BY 1 DESC
+            """;
+
     private static final String BY_CATEGORY = "GROUP BY category";
 
     private static final String DAY_TOTALS = """
@@ -114,6 +123,23 @@ public class ReportingRepository {
         return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of(), DescriptionSearch.NONE)
                 .query((row, number) -> new CategoryTotals(row.getString(1),
                         new Totals(row.getBigDecimal(2), row.getBigDecimal(3), row.getBigDecimal(4))))
+                .list();
+    }
+
+    /**
+     * Gives the earlier years in which a user has an expense in the same month, for the comparison (ANA-3).
+     *
+     * @param userId     the user of the session
+     * @param monthStart the first day of a month
+     * @return the years before that month with an expense on any day of the same month, newest first
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public List<Integer> earlierYearsWithMonth(UUID userId, LocalDate monthStart) {
+        return jdbcClient.sql(EARLIER_YEARS_WITH_MONTH)
+                .param("userId", userId)
+                .param("monthStart", monthStart)
+                .param("month", monthStart.getMonthValue())
+                .query(Integer.class)
                 .list();
     }
 
