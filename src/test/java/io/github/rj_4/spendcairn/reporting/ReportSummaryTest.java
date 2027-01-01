@@ -155,12 +155,7 @@ class ReportSummaryTest {
                 earlier("period=CURRENT_YEAR&back=30", "1994-01-01", "1994-12-31"));
 
         Random random = new Random(SEED);
-        List<Row> rows = new ArrayList<>();
-        LocalDate first = LocalDate.of(2022, 1, 1);
-        int days = (int) (LocalDate.of(2024, 4, 1).toEpochDay() - first.toEpochDay());
-        for (int number = 0; number < 900; number++) {
-            rows.add(randomRow(random, first.plusDays(random.nextInt(days))));
-        }
+        List<Row> rows = randomRows(random);
         // One on the first and last day of each period, and one on the days around it.
         for (Case period : cases) {
             if (period.from().getYear() >= 2022) {
@@ -175,8 +170,7 @@ class ReportSummaryTest {
         insert(testData.createUser(), rows.subList(0, 200));
 
         for (Case period : cases) {
-            // Every request counts towards 100 in a minute.
-            ((MovableClock) clock).move(Duration.ofSeconds(61));
+            nextMinute();
             String at = "seed " + SEED + ", " + period.query();
             List<Row> inPeriod = rows.stream()
                     .filter(row -> !row.date().isBefore(period.from()) && !row.date().isAfter(period.to()))
@@ -347,7 +341,8 @@ class ReportSummaryTest {
         moveTo(Instant.parse("2024-03-30T18:30:00Z"));
         checkComparisons(rows, List.of(
                 compared("", "2024-03-01", "2024-03-31", "2024-02-01", "2024-02-29"),
-                compared("month=2024-03&with=2023-03", "2024-03-01", "2024-03-31", "2023-03-01", "2023-03-31")));
+                compared("month=2024-03&with=2023-03", "2024-03-01", "2024-03-31", "2023-03-01", "2023-03-31"),
+                compared("month=2024-03&with=2020-03", "2024-03-01", "2024-03-31", "2020-03-01", "2020-03-31")));
     }
 
     /**
@@ -564,6 +559,24 @@ class ReportSummaryTest {
     }
 
     /**
+     * Makes 900 random expenses on random days from 2022 to March 2024.
+     *
+     * @param random the source of chance, which the caller may go on to use
+     * @return the expenses, in a list that the caller may add to
+     *
+     * Throws no exceptions.
+     */
+    private static List<Row> randomRows(Random random) {
+        List<Row> rows = new ArrayList<>();
+        LocalDate first = LocalDate.of(2022, 1, 1);
+        int days = (int) (LocalDate.of(2024, 4, 1).toEpochDay() - first.toEpochDay());
+        for (int number = 0; number < 900; number++) {
+            rows.add(randomRow(random, first.plusDays(random.nextInt(days))));
+        }
+        return rows;
+    }
+
+    /**
      * Makes an expense with random amounts, category and repayment status, among them gift cards that
      * cost nothing, costs that all come back, and now and then an amount in crores.
      *
@@ -660,7 +673,7 @@ class ReportSummaryTest {
     }
 
     /**
-     * Gives the test's user random expenses from 2022 to April 2024, and a few of March 2020, so that March
+     * Gives the test's user random expenses from 2022 to March 2024, and a few of March 2020, so that March
      * has an earlier year with few categories, one of which is only in "Total paid". One is on each day at
      * the start and end of a month that the analysis tests cut at. Another user gets some of the same days,
      * which count nowhere.
@@ -670,12 +683,7 @@ class ReportSummaryTest {
      */
     private List<Row> insertRandomExpenses() {
         Random random = new Random(SEED);
-        List<Row> rows = new ArrayList<>();
-        LocalDate first = LocalDate.of(2022, 1, 1);
-        int days = (int) (LocalDate.of(2024, 4, 1).toEpochDay() - first.toEpochDay());
-        for (int number = 0; number < 900; number++) {
-            rows.add(randomRow(random, first.plusDays(random.nextInt(days))));
-        }
+        List<Row> rows = randomRows(random);
         for (String date : List.of("2022-01-01", "2023-02-28", "2023-03-01", "2023-12-31", "2024-01-01",
                 "2024-02-15", "2024-02-16", "2024-02-29", "2024-03-01", "2024-03-15", "2024-03-16",
                 "2024-03-31")) {
