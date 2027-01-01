@@ -68,7 +68,8 @@ class OtherUsersDataTest {
             "GET /api/v1/expenses",
             "POST /api/v1/expenses",
             "GET /api/v1/reports/summary",
-            "GET /api/v1/reports/breakdown");
+            "GET /api/v1/reports/breakdown",
+            "GET /api/v1/reports/trend");
 
     @LocalServerPort
     private int port;
@@ -242,6 +243,30 @@ class OtherUsersDataTest {
         assertThat(others.body()).contains("\"hasExpenses\":false",
                 "\"myExpenses\":{\"total\":\"0.00\",\"categories\":[]}",
                 "\"totalPaid\":{\"total\":\"0.00\",\"categories\":[]}");
+    }
+
+    /**
+     * The trend of a user counts none of another user's expenses, in either view (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1Ana2TheTrendCountsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        String ownerAuthorization = accepted(owner);
+        String otherAuthorization = accepted(other);
+        // Dated 15 January 2026.
+        testData.createExpense(owner);
+        String trend = "/api/v1/reports/trend?month=2026-01";
+
+        assertThat(LocalHttp.get(port, trend, ownerAuthorization).body()).contains("\"500.00\"");
+        HttpResponse<String> others = LocalHttp.get(port, trend, otherAuthorization);
+
+        assertThat(others.statusCode()).isEqualTo(200);
+        assertThat(others.body()).doesNotContain("500.00")
+                .contains("\"dayTotals\":{\"myExpenseAmount\":\"0.00\",\"totalPaidAmount\":\"0.00\"}",
+                        "\"yearTotals\":{\"myExpenseAmount\":\"0.00\",\"totalPaidAmount\":\"0.00\"}");
     }
 
     /**

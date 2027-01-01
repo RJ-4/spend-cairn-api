@@ -7,19 +7,27 @@ import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
 import io.github.rj_4.spendcairn.reporting.model.CategoryShare;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
+import io.github.rj_4.spendcairn.reporting.model.DayAmounts;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
 import io.github.rj_4.spendcairn.reporting.model.DescriptionSearch;
+import io.github.rj_4.spendcairn.reporting.model.MonthAmounts;
 import io.github.rj_4.spendcairn.reporting.model.Summary;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
+import io.github.rj_4.spendcairn.reporting.model.Trend;
+import io.github.rj_4.spendcairn.reporting.model.ViewAmounts;
 import io.github.rj_4.spendcairn.reporting.repository.ReportingRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -121,6 +129,63 @@ public class ReportingService {
                 () -> reportingRepository.categoryTotals(userId, range));
         return new Breakdown(range.from(), range.to(), !categories.isEmpty(),
                 view(categories, Totals::myExpenseAmount), view(categories, Totals::totalPaidAmount));
+    }
+
+    /**
+     * Gives what was spent on each day of a month and in each month of its year, with the totals, in both
+     * views (ANA-2, ANA-6). It runs in a transaction of its own, so do not call it inside another one.
+     *
+     * @param userId the user of the session
+     * @param month  the days of the chosen month, within {@code year}
+     * @param year   the days of its year, from 1 January
+     * @return the trend, with 0 for each day and month without an expense
+     * @throws IllegalStateException                                if a transaction is already active
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public Trend trend(UUID userId, DateRange month, DateRange year) {
+        Map<LocalDate, DayAmounts> spent = userTransaction
+                .execute(userId, () -> reportingRepository.dailyAmounts(userId, year))
+                .stream().collect(Collectors.toMap(DayAmounts::date, Function.identity()));
+        List<DayAmounts> days = month.from().datesUntil(month.to().plusDays(1))
+                .map(date -> spent.getOrDefault(date, new DayAmounts(date, BigDecimal.ZERO, BigDecimal.ZERO)))
+                .toList();
+        List<MonthAmounts> months = Stream
+                .iterate(YearMonth.from(year.from()), next -> !next.isAfter(YearMonth.from(year.to())),
+                        next -> next.plusMonths(1))
+                .map(each -> monthAmounts(each, spent.values()))
+                .toList();
+        return new Trend(YearMonth.from(month.from()), month.from(), month.to(), days, viewTotals(days), months,
+                viewTotals(spent.values()));
+    }
+
+    /**
+     * Adds up one month of the trend.
+     *
+     * @param month the month
+     * @param days  what was spent on the days of its year
+     * @return what was spent in the month, 0 if nothing
+     *
+     * Throws no exceptions.
+     */
+    private static MonthAmounts monthAmounts(YearMonth month, Collection<DayAmounts> days) {
+        ViewAmounts totals = viewTotals(days.stream().filter(day -> YearMonth.from(day.date()).equals(month))
+                .toList());
+        return new MonthAmounts(month, totals.myExpenseAmount(), totals.totalPaidAmount());
+    }
+
+    /**
+     * Adds up days in both views.
+     *
+     * @param days the days
+     * @return the totals, each 0 if there is no day
+     *
+     * Throws no exceptions.
+     */
+    private static ViewAmounts viewTotals(Collection<DayAmounts> days) {
+        return new ViewAmounts(days.stream().map(DayAmounts::myExpenseAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                days.stream().map(DayAmounts::totalPaidAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     /**
