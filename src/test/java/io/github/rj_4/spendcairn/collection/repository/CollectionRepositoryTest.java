@@ -1,9 +1,11 @@
 package io.github.rj_4.spendcairn.collection.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,34 @@ class CollectionRepositoryTest {
     @AfterEach
     void deleteUsers() {
         testData.deleteUsers();
+    }
+
+    /**
+     * A query of the memberships that names another user finds, adds and removes nothing.
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void sec1EveryMembershipQueryNamesTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        UUID id = testData.createCollection(owner, "Test collection");
+        UUID expense = testData.createExpense(owner);
+        testData.putInCollection(owner, id, expense);
+
+        userTransaction.execute(owner, () -> {
+            assertThat(collectionRepository.lockCollections(other, List.of(id))).as("lock collection").isEmpty();
+            assertThat(collectionRepository.lockExpense(other, expense)).as("lock expense").isEmpty();
+            assertThat(collectionRepository.findMemberships(other, List.of(expense))).as("names").isEmpty();
+            assertThat(collectionRepository.findMemberships(owner, List.of(expense))).as("own names").hasSize(1);
+            assertThat(collectionRepository.deleteMembership(other, id, expense)).as("take out").isZero();
+            assertThat(collectionRepository.deleteMembershipsOfExpense(other, expense)).as("take out all").isZero();
+            return null;
+        });
+        assertThatThrownBy(() -> userTransaction.execute(owner,
+                () -> collectionRepository.insertMembership(other, id, expense)))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
 
     /**

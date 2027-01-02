@@ -1,5 +1,8 @@
 package io.github.rj_4.spendcairn.expense.service;
 
+import io.github.rj_4.spendcairn.collection.model.NamedCollection;
+import io.github.rj_4.spendcairn.collection.service.CollectionService;
+import io.github.rj_4.spendcairn.collection.service.ExpenseCollectionsService;
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
@@ -18,6 +21,7 @@ import io.github.rj_4.spendcairn.reporting.service.PeriodResolver;
 import io.github.rj_4.spendcairn.reporting.service.ReportingService;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
@@ -43,6 +47,8 @@ public class ExpenseListService {
     private final ExpenseRepository expenseRepository;
     private final UserTransaction userTransaction;
     private final ExpenseDetailsMapper expenseDetailsMapper;
+    private final CollectionService collectionService;
+    private final ExpenseCollectionsService expenseCollectionsService;
 
     /**
      * Creates the service.
@@ -52,17 +58,22 @@ public class ExpenseListService {
      * @param expenseRepository    reads the expenses
      * @param userTransaction      runs the database work for one user
      * @param expenseDetailsMapper copies the rows into what is given
+     * @param collectionService    checks that a collection of the filter is the user's
+     * @param expenseCollectionsService reads the collections that the expenses are in
      *
      * Throws no exceptions.
      */
     ExpenseListService(PeriodResolver periodResolver, ReportingService reportingService,
             ExpenseRepository expenseRepository, UserTransaction userTransaction,
-            ExpenseDetailsMapper expenseDetailsMapper) {
+            ExpenseDetailsMapper expenseDetailsMapper, CollectionService collectionService,
+            ExpenseCollectionsService expenseCollectionsService) {
         this.periodResolver = periodResolver;
         this.reportingService = reportingService;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
         this.expenseDetailsMapper = expenseDetailsMapper;
+        this.collectionService = collectionService;
+        this.expenseCollectionsService = expenseCollectionsService;
     }
 
     /**
@@ -74,7 +85,8 @@ public class ExpenseListService {
      * @param userId  the user of the session
      * @param request what the caller sent
      * @return at most 30 expenses, newest expense date first (LIST-4) unless another order was asked for
-     * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, {@code back}, a category, the
+     * @throws ApiException 404 {@code NOT_FOUND} if the collection is not the user's, and
+     *                      400 {@code INVALID_REQUEST} if the period, a date, {@code back}, a category, the
      *                      search, the order or the cursor is refused. The text of the refusal repeats nothing.
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
@@ -88,22 +100,28 @@ public class ExpenseListService {
         ExpenseSort sort = sort(request.sort());
         ExpenseCursor after = request.cursor() == null
                 ? ExpenseCursor.before(sort, range) : ExpenseCursor.read(sort, request.cursor());
+        UUID collectionId = collection(userId, request.collection());
+        String collection = collectionId == null ? "" : collectionId.toString();
 
         // One more than a page, to tell whether anything follows it.
         List<String> codes = categories.stream().map(Category::name).toList();
         List<String> pageCodes = (categories.isEmpty() ? EnumSet.allOf(Category.class) : categories).stream()
                 .map(Category::name).toList();
         List<Expense> found = userTransaction.execute(userId,
-                () -> find(sort, userId, range, pageCodes, search, after));
+                () -> find(sort, userId, range, pageCodes, search, collection, after));
         List<Expense> page = found.size() > PAGE_SIZE ? found.subList(0, PAGE_SIZE) : found;
         String next = found.size() > PAGE_SIZE ? ExpenseCursor.of(sort, page.getLast()).text() : null;
-        Totals totals = reportingService.totals(userId, range, codes, search);
+        Totals totals = reportingService.totals(userId, range, codes, search, collectionId);
         // An order by amount mixes the dates, so it has no days.
         List<DayTotal> days = sort.byAmount() ? List.of() : reportingService.dayTotals(userId, range, codes,
-                search, page.stream().map(Expense::getExpenseDate).distinct().toList());
+                search, collectionId, page.stream().map(Expense::getExpenseDate).distinct().toList());
+        Map<UUID, List<NamedCollection>> collections = userTransaction.execute(userId, () -> expenseCollectionsService
+                .collectionsOf(userId, page.stream().map(Expense::getId).toList()));
 
         return new ExpensePage(range.from(), range.to(), totals,
-                page.stream().map(expenseDetailsMapper::details).toList(), days, next);
+                page.stream().map(expense -> expenseDetailsMapper.details(expense,
+                        collections.getOrDefault(expense.getId(), List.of()))).toList(),
+                days, next);
     }
 
     /**
@@ -114,21 +132,43 @@ public class ExpenseListService {
      * @param range      the period
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold
+     * @param collection the ID of the collection whose expenses alone match, or empty for all
      * @param after      the place that the page starts after, of this order
      * @return at most one expense more than a page
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     private List<Expense> find(ExpenseSort sort, UUID userId, DateRange range, List<String> categories,
-            DescriptionSearch search, ExpenseCursor after) {
+            DescriptionSearch search, String collection, ExpenseCursor after) {
         Limit limit = Limit.of(PAGE_SIZE + 1);
         return switch (sort) {
-            case NEWEST -> expenseRepository.findPage(userId, range, categories, search, after, limit);
-            case OLDEST -> expenseRepository.findPageOldestFirst(userId, range, categories, search, after, limit);
+            case NEWEST -> expenseRepository.findPage(userId, range, categories, search, collection, after, limit);
+            case OLDEST ->
+                    expenseRepository.findPageOldestFirst(userId, range, categories, search, collection, after, limit);
             case AMOUNT_HIGH ->
-                    expenseRepository.findPageHighestFirst(userId, range, categories, search, after, limit);
+                    expenseRepository.findPageHighestFirst(userId, range, categories, search, collection, after, limit);
             case AMOUNT_LOW ->
-                    expenseRepository.findPageLowestFirst(userId, range, categories, search, after, limit);
+                    expenseRepository.findPageLowestFirst(userId, range, categories, search, collection, after, limit);
         };
+    }
+
+    /**
+     * Reads the collection of the filter.
+     *
+     * @param userId the user of the session
+     * @param values every value that was sent, or null
+     * @return the ID of the collection, or null if none was sent
+     * @throws ApiException 400 {@code INVALID_REQUEST} if it was sent twice, and 404 {@code NOT_FOUND} if
+     *                      the user has no such collection (SEC-1)
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private UUID collection(UUID userId, List<String> values) {
+        if (values == null) {
+            return null;
+        }
+        if (values.size() > 1) {
+            throw refused("The collection may be sent once.");
+        }
+        return collectionService.get(userId, values.getFirst()).id();
     }
 
     /**

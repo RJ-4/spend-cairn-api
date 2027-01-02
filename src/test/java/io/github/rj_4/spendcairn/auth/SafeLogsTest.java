@@ -621,13 +621,27 @@ class SafeLogsTest {
         assertStatus(200, LocalHttp.patch(port, address, "{\"name\": \"" + plant("Renamed") + "\"}", authorization));
         assertStatus(404, LocalHttp.patch(port, address, "{\"name\": \"" + plant("OthersName") + "\"}", other));
         assertStatus(404, LocalHttp.get(port, collections + "/" + plant("AskedId"), authorization));
+        String expenseId = UUID.randomUUID().toString();
+        secret(expenseId);
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of("id", expenseId,
+                "date", "1933-02-01", "description", plant("Grouped"), "paymentMode", "UPI", "billAmount", "5",
+                "collectionIds", List.of(id))), authorization));
+        String membership = address + "/expenses/" + expenseId;
+        assertStatus(200, LocalHttp.send(port, "PUT", membership, authorization));
+        assertStatus(200, LocalHttp.send(port, "DELETE", membership, authorization));
+        assertStatus(404, LocalHttp.send(port, "PUT", membership, other));
+        assertStatus(200, LocalHttp.get(port, EXPENSES + "?period=ALL_TIME&collection=" + id, authorization));
+        assertStatus(404, LocalHttp.get(port, EXPENSES + "?collection=" + plant("Filter"), authorization));
+        assertStatus(400, LocalHttp.patch(port, EXPENSES + "/" + expenseId,
+                "{\"version\": 0, \"collectionIds\": [\"" + plant("BadId") + "\"]}", authorization));
         assertStatus(204, LocalHttp.send(port, "DELETE", address, authorization));
 
         assertNothingPlanted(output);
         assertThat(output.getAll())
                 .contains("method=POST route=/api/v1/collections status=201")
                 .contains("method=PATCH route=/api/v1/collections/{id} status=200")
-                .contains("method=DELETE route=/api/v1/collections/{id} status=204");
+                .contains("method=DELETE route=/api/v1/collections/{id} status=204")
+                .contains("method=PUT route=/api/v1/collections/{id}/expenses/{expenseId} status=200");
     }
 
     /**

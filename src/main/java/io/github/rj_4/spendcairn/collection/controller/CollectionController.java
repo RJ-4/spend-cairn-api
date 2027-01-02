@@ -2,10 +2,13 @@ package io.github.rj_4.spendcairn.collection.controller;
 
 import io.github.rj_4.spendcairn.collection.dto.request.CollectionAddRequest;
 import io.github.rj_4.spendcairn.collection.dto.request.CollectionRenameRequest;
+import io.github.rj_4.spendcairn.collection.dto.response.CollectionCountResponse;
 import io.github.rj_4.spendcairn.collection.dto.response.CollectionResponse;
 import io.github.rj_4.spendcairn.collection.model.AddedCollection;
 import io.github.rj_4.spendcairn.collection.model.NamedCollection;
 import io.github.rj_4.spendcairn.collection.service.CollectionService;
+import io.github.rj_4.spendcairn.common.AmountText;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -98,6 +102,51 @@ class CollectionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
         collectionService.delete(userId, id);
+    }
+
+    /**
+     * {@code PUT /api/v1/collections/{id}/expenses/{expenseId}}: puts an expense in a collection (COL-11).
+     *
+     * @param userId    the user of the session
+     * @param id        the ID of the collection, as the address has it
+     * @param expenseId the ID of the expense, as the address has it
+     * @return how many expenses the collection has and their sum
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link CollectionService#putExpense} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
+     */
+    @PutMapping("/{id}/expenses/{expenseId}")
+    CollectionCountResponse putExpense(@AuthenticationPrincipal UUID userId, @PathVariable String id,
+            @PathVariable String expenseId) {
+        return response(collectionService.putExpense(userId, id, expenseId));
+    }
+
+    /**
+     * {@code DELETE /api/v1/collections/{id}/expenses/{expenseId}}: takes an expense out of a collection
+     * (COL-11).
+     *
+     * @param userId    the user of the session
+     * @param id        the ID of the collection, as the address has it
+     * @param expenseId the ID of the expense, as the address has it
+     * @return how many expenses the collection has and their sum
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link CollectionService#removeExpense} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read or written
+     */
+    @DeleteMapping("/{id}/expenses/{expenseId}")
+    CollectionCountResponse removeExpense(@AuthenticationPrincipal UUID userId, @PathVariable String id,
+            @PathVariable String expenseId) {
+        return response(collectionService.removeExpense(userId, id, expenseId));
+    }
+
+    /**
+     * Turns what a collection holds into its answer.
+     *
+     * @param count the number and the sum
+     * @return the answer
+     *
+     * Throws no exceptions.
+     */
+    private static CollectionCountResponse response(CollectionCount count) {
+        return new CollectionCountResponse(count.expenseCount(), AmountText.of(count.myExpenseAmount()));
     }
 
     /**

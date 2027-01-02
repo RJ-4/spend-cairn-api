@@ -4,6 +4,7 @@ import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -22,8 +23,9 @@ import java.util.UUID;
  * @param pendingBackAmount  the amount still to come back
  * @param category           the category
  * @param version            counts the edits
+ * @param collections         the collections that it is in, by name
  */
 public record ExpenseResponse(UUID id, LocalDate date, String description, String notes, PaymentMode paymentMode,
         String billAmount, String paidAmount, String expectedBackAmount, RepaymentStatus repaymentStatus,
-        String myExpenseAmount, String pendingBackAmount, Category category, int version) {
+        String myExpenseAmount, String pendingBackAmount, Category category, int version, List<ExpenseCollectionResponse> collections) {
 }

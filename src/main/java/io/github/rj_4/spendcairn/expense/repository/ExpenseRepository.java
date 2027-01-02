@@ -31,6 +31,8 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
             SELECT * FROM expense
             WHERE user_id = :userId AND expense_date BETWEEN :#{#range.from()} AND :#{#range.to()}
                 AND category IN (:categories) AND description ILIKE ALL (string_to_array(:#{#search.patterns()}, ' '))
+                AND (:collection = '' OR id IN (SELECT expense_id FROM collection_expense
+                    WHERE user_id = :userId AND collection_id = CAST(NULLIF(:collection, '') AS uuid)))
             """;
 
     /**
@@ -63,6 +65,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold (LIST-6)
+     * @param collection the ID of the collection whose expenses alone match, or empty for all
      * @param after      the place, of an order by date
      * @param limit      the most expenses to give
      * @return the expenses after that place, newest first, without the one at the place
@@ -77,7 +80,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
             ORDER BY expense_date DESC, created_at DESC, id DESC
             """, nativeQuery = true)
     List<Expense> findPage(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search,
-            ExpenseCursor after, Limit limit);
+            String collection, ExpenseCursor after, Limit limit);
 
     /**
      * Finds the expenses of a user that follow one place in the list, oldest first (LIST-7): the exact
@@ -87,6 +90,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold (LIST-6)
+     * @param collection the ID of the collection whose expenses alone match, or empty for all
      * @param after      the place, of an order by date
      * @param limit      the most expenses to give
      * @return the expenses after that place, oldest first, without the one at the place
@@ -101,7 +105,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
             ORDER BY expense_date ASC, created_at ASC, id ASC
             """, nativeQuery = true)
     List<Expense> findPageOldestFirst(UUID userId, DateRange range, Collection<String> categories,
-            DescriptionSearch search, ExpenseCursor after, Limit limit);
+            DescriptionSearch search, String collection, ExpenseCursor after, Limit limit);
 
     /**
      * Finds the expenses of a user that follow one place in the list, highest own expense first (LIST-7).
@@ -111,6 +115,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold (LIST-6)
+     * @param collection the ID of the collection whose expenses alone match, or empty for all
      * @param after      the place, of an order by amount
      * @param limit      the most expenses to give
      * @return the expenses after that place, highest amount first, without the one at the place
@@ -123,7 +128,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
             ORDER BY my_expense_amount DESC, expense_date DESC, created_at DESC, id DESC
             """, nativeQuery = true)
     List<Expense> findPageHighestFirst(UUID userId, DateRange range, Collection<String> categories,
-            DescriptionSearch search, ExpenseCursor after, Limit limit);
+            DescriptionSearch search, String collection, ExpenseCursor after, Limit limit);
 
     /**
      * Finds the expenses of a user that follow one place in the list, lowest own expense first (LIST-7).
@@ -133,6 +138,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold (LIST-6)
+     * @param collection the ID of the collection whose expenses alone match, or empty for all
      * @param after      the place, of an order by amount
      * @param limit      the most expenses to give
      * @return the expenses after that place, lowest amount first, without the one at the place
@@ -145,7 +151,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
             ORDER BY my_expense_amount ASC, expense_date DESC, created_at DESC, id DESC
             """, nativeQuery = true)
     List<Expense> findPageLowestFirst(UUID userId, DateRange range, Collection<String> categories,
-            DescriptionSearch search, ExpenseCursor after, Limit limit);
+            DescriptionSearch search, String collection, ExpenseCursor after, Limit limit);
 
     /**
      * Adds an expense, unless one with this ID exists, of this user or of another. If a request that

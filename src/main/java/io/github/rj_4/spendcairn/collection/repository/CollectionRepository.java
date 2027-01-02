@@ -1,6 +1,9 @@
 package io.github.rj_4.spendcairn.collection.repository;
 
 import io.github.rj_4.spendcairn.collection.entity.ExpenseCollection;
+import io.github.rj_4.spendcairn.collection.model.Membership;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,7 +27,7 @@ public interface CollectionRepository extends Repository<ExpenseCollection, UUID
     // Native SQL, because JPQL has no advisory lock.
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('collection:' || :userId, 0))",
             nativeQuery = true)
-    int lockCollections(UUID userId);
+    int lockChanges(UUID userId);
 
     /**
      * Finds a collection of a user.
@@ -100,4 +103,88 @@ public interface CollectionRepository extends Repository<ExpenseCollection, UUID
     @Modifying
     @Query("delete from ExpenseCollection c where c.id = :id and c.userId = :userId")
     int deleteByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * Finds some of the user's collections, and keeps them from being deleted until the transaction ends.
+     *
+     * @param userId the user
+     * @param ids    the IDs asked for, at least one
+     * @return the IDs among them that are the user's
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    // Native SQL, because JPQL cannot name this lock, which a foreign key takes too.
+    @Query(value = "SELECT id FROM collection WHERE user_id = :userId AND id IN (:ids) FOR KEY SHARE",
+            nativeQuery = true)
+    List<UUID> lockCollections(UUID userId, Collection<UUID> ids);
+
+    /**
+     * Finds an expense of a user, and keeps it from being deleted until the transaction ends.
+     *
+     * @param userId    the user
+     * @param expenseId the expense
+     * @return its ID, or none if the user has no expense with it
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    // Reads the table, not the entity of the module expense, which this module does not use.
+    @Query(value = "SELECT id FROM expense WHERE id = :expenseId AND user_id = :userId FOR KEY SHARE",
+            nativeQuery = true)
+    Optional<UUID> lockExpense(UUID userId, UUID expenseId);
+
+    /**
+     * Reads which collections some expenses are in.
+     *
+     * @param userId     the user
+     * @param expenseIds the expenses, at least one
+     * @return one entry for each expense in each collection, the collections of an expense by name
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    @Query(value = """
+            SELECT m.expense_id AS "expenseId", c.id AS "id", c.name AS "name"
+            FROM collection_expense m JOIN collection c ON c.id = m.collection_id
+            WHERE m.user_id = :userId AND c.user_id = :userId AND m.expense_id IN (:expenseIds)
+            ORDER BY lower(c.name), c.id
+            """, nativeQuery = true)
+    List<Membership> findMemberships(UUID userId, Collection<UUID> expenseIds);
+
+    /**
+     * Puts an expense in a collection, unless it is in it. Both must be the user's, which the database
+     * checks too.
+     *
+     * @param userId       the user
+     * @param collectionId the collection
+     * @param expenseId    the expense
+     * @return 1 if it was added, and 0 if it was in it
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    @Modifying
+    @Query(value = "INSERT INTO collection_expense (collection_id, expense_id, user_id) "
+            + "VALUES (:collectionId, :expenseId, :userId) ON CONFLICT DO NOTHING", nativeQuery = true)
+    int insertMembership(UUID userId, UUID collectionId, UUID expenseId);
+
+    /**
+     * Takes an expense out of a collection.
+     *
+     * @param userId       the user
+     * @param collectionId the collection
+     * @param expenseId    the expense
+     * @return 1 if it was taken out, and 0 if it was not in it
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    @Modifying
+    @Query(value = "DELETE FROM collection_expense WHERE user_id = :userId AND collection_id = :collectionId "
+            + "AND expense_id = :expenseId", nativeQuery = true)
+    int deleteMembership(UUID userId, UUID collectionId, UUID expenseId);
+
+    /**
+     * Takes an expense out of every collection.
+     *
+     * @param userId    the user
+     * @param expenseId the expense
+     * @return how many it was in
+     * @throws org.springframework.dao.DataAccessException if the database cannot be written
+     */
+    @Modifying
+    @Query(value = "DELETE FROM collection_expense WHERE user_id = :userId AND expense_id = :expenseId",
+            nativeQuery = true)
+    int deleteMembershipsOfExpense(UUID userId, UUID expenseId);
 }

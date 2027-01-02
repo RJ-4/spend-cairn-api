@@ -1,5 +1,7 @@
 package io.github.rj_4.spendcairn.expense.service;
 
+import io.github.rj_4.spendcairn.collection.model.NamedCollection;
+import io.github.rj_4.spendcairn.collection.service.ExpenseCollectionsService;
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.common.UserTransaction;
@@ -15,8 +17,12 @@ import io.github.rj_4.spendcairn.expense.model.NewExpense;
 import io.github.rj_4.spendcairn.expense.repository.ExpenseRepository;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +38,7 @@ public class ExpenseService {
     private final UserTransaction userTransaction;
     private final ExpenseDetailsMapper expenseDetailsMapper;
     private final AccountService accountService;
+    private final ExpenseCollectionsService expenseCollectionsService;
 
     /**
      * Creates the service.
@@ -41,17 +48,19 @@ public class ExpenseService {
      * @param userTransaction      runs the database work for one user
      * @param expenseDetailsMapper copies the rows into what is given
      * @param accountService       keeps an account from being deleted while its expenses are written
+     * @param expenseCollectionsService reads and writes the collections that an expense is in
      *
      * Throws no exceptions.
      */
     ExpenseService(ExpenseRequestReader expenseRequestReader, ExpenseRepository expenseRepository,
             UserTransaction userTransaction, ExpenseDetailsMapper expenseDetailsMapper,
-            AccountService accountService) {
+            AccountService accountService, ExpenseCollectionsService expenseCollectionsService) {
         this.expenseRequestReader = expenseRequestReader;
         this.expenseRepository = expenseRepository;
         this.userTransaction = userTransaction;
         this.expenseDetailsMapper = expenseDetailsMapper;
         this.accountService = accountService;
+        this.expenseCollectionsService = expenseCollectionsService;
     }
 
     /**
@@ -62,7 +71,8 @@ public class ExpenseService {
      * @param userId  the user of the session
      * @param request what the caller sent
      * @return the stored expense, and whether this call stored it
-     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link ExpenseRequestReader#read} says, and 409
+     * @throws ApiException 400 {@code INVALID_EXPENSE} as {@link ExpenseRequestReader#read} says or if a
+     *                      collection is not the user's, and 409
      *                      {@code EXPENSE_ID_CONFLICT} if the ID belongs to an expense with other
      *                      values, or to another user's, and 401 {@code UNAUTHENTICATED} if the account
      *                      was deleted while the request ran
@@ -75,6 +85,7 @@ public class ExpenseService {
         NewExpense expense = expenseRequestReader.read(request);
         return userTransaction.execute(userId, () -> {
             accountService.holdAccount(userId);
+            holdCollections(userId, expense.collectionIds());
             return insertOrFindSame(userId, expense);
         });
     }
@@ -92,7 +103,7 @@ public class ExpenseService {
      */
     public ExpenseDetails get(UUID userId, String id) {
         UUID expenseId = expenseId(id);
-        return userTransaction.execute(userId, () -> expenseDetailsMapper.details(find(userId, expenseId)));
+        return userTransaction.execute(userId, () -> details(userId, find(userId, expenseId)));
     }
 
     /**
@@ -158,7 +169,8 @@ public class ExpenseService {
         if (!version.equals(BigInteger.valueOf(stored.getVersion()))) {
             throw changedElsewhere();
         }
-        NewExpense changed = expenseRequestReader.readEdit(expenseDetailsMapper.details(stored), request);
+        NewExpense changed = expenseRequestReader.readEdit(expenseDetailsMapper.details(stored, List.of()), request);
+        holdCollections(userId, changed.collectionIds());
         int updated = expenseRepository.updateIfVersion(userId, stored.getVersion(), changed);
         if (updated == 0) {
             // Another request changed or removed the expense after it was read above.
@@ -168,8 +180,55 @@ public class ExpenseService {
         if (changed.category() != null) {
             expenseRepository.updateCategory(expenseId, userId, changed.category(), CategorySource.USER);
         }
+        if (changed.collectionIds() != null) {
+            expenseCollectionsService.replace(userId, expenseId, changed.collectionIds());
+        }
         // Read again, because the database works out some amounts (MON-5).
-        return expenseDetailsMapper.details(find(userId, expenseId));
+        return details(userId, find(userId, expenseId));
+    }
+
+    /**
+     * Gives an expense with the collections that it is in. It runs in the user's transaction.
+     *
+     * @param userId  the user of the session
+     * @param expense the row
+     * @return the expense
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private ExpenseDetails details(UUID userId, Expense expense) {
+        return expenseDetailsMapper.details(expense, expenseCollectionsService
+                .collectionsOf(userId, List.of(expense.getId())).getOrDefault(expense.getId(), List.of()));
+    }
+
+    /**
+     * Refuses collections that are not all the user's, and keeps those that are from being deleted until
+     * the transaction ends.
+     *
+     * @param userId        the user of the session
+     * @param collectionIds the collections that were sent, or null
+     * @throws ApiException 400 {@code INVALID_EXPENSE} with {@code errors.collectionIds} if one of them is not
+     *                      the user's
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private void holdCollections(UUID userId, Set<UUID> collectionIds) {
+        if (collectionIds != null && !expenseCollectionsService.holdAll(userId, collectionIds)) {
+            throw ExpenseRequestReader.invalid(Map.of("collectionIds", "Not all of these are your collections."));
+        }
+    }
+
+    /**
+     * Tells whether a retried request asks for the collections that the expense is in. A request without
+     * them matches any.
+     *
+     * @param expense the checked request
+     * @param stored  the stored expense with the same ID
+     * @return true if none were sent or they are the same
+     *
+     * Throws no exceptions.
+     */
+    private static boolean isInSameCollections(NewExpense expense, ExpenseDetails stored) {
+        return expense.collectionIds() == null || expense.collectionIds()
+                .equals(stored.collections().stream().map(NamedCollection::id).collect(Collectors.toSet()));
     }
 
     /**
@@ -237,10 +296,14 @@ public class ExpenseService {
         // user's expense is not found, and is answered as other values are, so that nothing shows.
         Expense stored = expenseRepository.findByIdAndUserId(expense.id(), userId)
                 .orElseThrow(ExpenseService::idConflict);
-        if (!created && !isSame(expense, stored)) {
+        if (created && expense.collectionIds() != null) {
+            expenseCollectionsService.replace(userId, expense.id(), expense.collectionIds());
+        }
+        ExpenseDetails details = details(userId, stored);
+        if (!created && !(isSame(expense, stored) && isInSameCollections(expense, details))) {
             throw idConflict();
         }
-        return new AddedExpense(created, expenseDetailsMapper.details(stored));
+        return new AddedExpense(created, details);
     }
 
     /**

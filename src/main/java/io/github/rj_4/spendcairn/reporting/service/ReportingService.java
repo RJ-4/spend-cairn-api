@@ -7,6 +7,7 @@ import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
 import io.github.rj_4.spendcairn.reporting.model.CategoryChange;
 import io.github.rj_4.spendcairn.reporting.model.CategoryShare;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
 import io.github.rj_4.spendcairn.reporting.model.Comparison;
 import io.github.rj_4.spendcairn.reporting.model.ComparisonDates;
 import io.github.rj_4.spendcairn.reporting.model.ComparisonView;
@@ -67,14 +68,31 @@ public class ReportingService {
      * @param range      the days whose expenses count, by their expense date (MON-7)
      * @param categories the codes of the categories whose expenses count, or none for all of them
      * @param search     the words that their descriptions must hold (LIST-6)
+     * @param collectionId the collection whose expenses alone count, or null for all
      * @return the totals, each 0 if nothing matches
      * @throws IllegalStateException                                if a transaction is already active
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
      *                                                              committed
      */
-    public Totals totals(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search) {
-        return userTransaction.execute(userId, () -> reportingRepository.totals(userId, range, categories, search));
+    public Totals totals(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search,
+            UUID collectionId) {
+        return userTransaction.execute(userId,
+                () -> reportingRepository.totals(userId, range, categories, search, collectionId));
+    }
+
+    /**
+     * Counts and adds up the expenses of a collection of a user, of all dates (COL-11).
+     *
+     * @param userId       the user
+     * @param collectionId a collection of the user
+     * @return the number and the sum, both 0 without expenses
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionCount collectionCount(UUID userId, UUID collectionId) {
+        return userTransaction.execute(userId, () -> reportingRepository.collectionCount(userId, collectionId));
     }
 
     /**
@@ -345,6 +363,7 @@ public class ReportingService {
      * @param categories the codes of the categories whose expenses count, or none for all of them
      * @param search     the words that their descriptions must hold (LIST-6)
      * @param dates      the days to add up
+     * @param collectionId the collection whose expenses alone count, or null for all
      * @return one total for each named day that has a matching expense, newest day first
      * @throws IllegalStateException                                if a transaction is already active
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
@@ -352,8 +371,8 @@ public class ReportingService {
      *                                                              committed
      */
     public List<DayTotal> dayTotals(UUID userId, DateRange range, Collection<String> categories,
-            DescriptionSearch search, Collection<LocalDate> dates) {
+            DescriptionSearch search, UUID collectionId, Collection<LocalDate> dates) {
         return userTransaction.execute(userId,
-                () -> reportingRepository.dayTotals(userId, range, categories, search, dates));
+                () -> reportingRepository.dayTotals(userId, range, categories, search, collectionId, dates));
     }
 }
