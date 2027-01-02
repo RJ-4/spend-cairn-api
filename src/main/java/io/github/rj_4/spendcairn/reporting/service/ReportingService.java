@@ -7,7 +7,10 @@ import io.github.rj_4.spendcairn.reporting.model.CategoryAmount;
 import io.github.rj_4.spendcairn.reporting.model.CategoryChange;
 import io.github.rj_4.spendcairn.reporting.model.CategoryShare;
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCategoryTotals;
 import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
+import io.github.rj_4.spendcairn.reporting.model.CollectionSummary;
+import io.github.rj_4.spendcairn.reporting.model.CollectionsInPeriod;
 import io.github.rj_4.spendcairn.reporting.model.Comparison;
 import io.github.rj_4.spendcairn.reporting.model.ComparisonDates;
 import io.github.rj_4.spendcairn.reporting.model.ComparisonView;
@@ -93,6 +96,51 @@ public class ReportingService {
      */
     public CollectionCount collectionCount(UUID userId, UUID collectionId) {
         return userTransaction.execute(userId, () -> reportingRepository.collectionCount(userId, collectionId));
+    }
+
+    /**
+     * Adds up every collection of a user that has an expense, of all dates and of a period, and reads the
+     * years that any of them has (COL-6, COL-8).
+     *
+     * @param userId the user
+     * @param range  the period
+     * @return the amounts and the years
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionsInPeriod collectionsInPeriod(UUID userId, DateRange range) {
+        return userTransaction.execute(userId,
+                () -> new CollectionsInPeriod(reportingRepository.collectionAmounts(userId, range),
+                        reportingRepository.collectionYears(userId)));
+    }
+
+    /**
+     * Adds up one collection of a user, of all dates (COL-10). One statement reads it, so that its parts
+     * agree.
+     *
+     * @param userId       the user
+     * @param collectionId a collection of the user
+     * @return the count, the dates, the totals and the own expense of each category
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionSummary collectionSummary(UUID userId, UUID collectionId) {
+        List<CollectionCategoryTotals> categories = userTransaction.execute(userId,
+                () -> reportingRepository.collectionCategories(userId, collectionId));
+        List<CategoryTotals> totals = categories.stream()
+                .map(category -> new CategoryTotals(category.category(), category.totals()))
+                .toList();
+        return new CollectionSummary(
+                categories.stream().mapToLong(CollectionCategoryTotals::expenseCount).sum(),
+                categories.stream().map(CollectionCategoryTotals::firstDate).min(Comparator.naturalOrder())
+                        .orElse(null),
+                categories.stream().map(CollectionCategoryTotals::lastDate).max(Comparator.naturalOrder())
+                        .orElse(null),
+                new Totals(sum(totals, Totals::myExpenseAmount), sum(totals, Totals::totalPaidAmount),
+                        sum(totals, Totals::pendingBackAmount)),
+                largestFirst(totals, Totals::myExpenseAmount));
     }
 
     /**

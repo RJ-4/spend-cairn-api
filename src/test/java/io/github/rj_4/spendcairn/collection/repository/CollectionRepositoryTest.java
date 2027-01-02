@@ -57,6 +57,8 @@ class CollectionRepositoryTest {
         testData.putInCollection(owner, id, expense);
 
         userTransaction.execute(owner, () -> {
+            assertThat(collectionRepository.findByName(other, "%")).as("by name").isEmpty();
+            assertThat(collectionRepository.findByName(owner, "%")).as("own by name").hasSize(1);
             assertThat(collectionRepository.lockCollections(other, List.of(id))).as("lock collection").isEmpty();
             assertThat(collectionRepository.lockExpense(other, expense)).as("lock expense").isEmpty();
             assertThat(collectionRepository.findMemberships(other, List.of(expense))).as("names").isEmpty();

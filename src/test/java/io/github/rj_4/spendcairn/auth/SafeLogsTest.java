@@ -634,6 +634,8 @@ class SafeLogsTest {
         assertStatus(404, LocalHttp.get(port, EXPENSES + "?collection=" + plant("Filter"), authorization));
         assertStatus(400, LocalHttp.patch(port, EXPENSES + "/" + expenseId,
                 "{\"version\": 0, \"collectionIds\": [\"" + plant("BadId") + "\"]}", authorization));
+        assertStatus(200, LocalHttp.get(port, "/api/v1/collections?search=" + plant("Sought"), authorization));
+        assertStatus(400, LocalHttp.get(port, "/api/v1/collections?sort=" + plant("Order"), authorization));
         assertStatus(204, LocalHttp.send(port, "DELETE", address, authorization));
 
         assertNothingPlanted(output);

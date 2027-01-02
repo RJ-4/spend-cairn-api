@@ -80,6 +80,7 @@ class OtherUsersDataTest {
             "POST /api/v1/me/notice-acceptance",
             "GET /api/v1/expenses",
             "POST /api/v1/expenses",
+            "GET /api/v1/collections",
             "POST /api/v1/collections",
             "GET /api/v1/reports/summary",
             "GET /api/v1/reports/breakdown",
@@ -264,6 +265,27 @@ class OtherUsersDataTest {
         assertThat(edited.body()).contains("INVALID_EXPENSE", "collectionIds");
         assertThat(userTransaction.execute(owner, () -> jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM collection_expense", Integer.class))).isZero();
+    }
+
+    /**
+     * The list of collections of a user holds none of another user's, and no year of their expenses
+     * (SEC-1).
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec1TheListOfCollectionsShowsNothingOfAnotherUser() throws Exception {
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        accepted(owner);
+        String otherAuthorization = accepted(other);
+        testData.putInCollection(owner, testData.createCollection(owner, "Test collection"),
+                testData.createExpense(owner));
+
+        HttpResponse<String> list = LocalHttp.get(port, "/api/v1/collections", otherAuthorization);
+
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("\"count\":0", "\"sections\":[]", "\"expenseYears\":[]");
     }
 
     /**

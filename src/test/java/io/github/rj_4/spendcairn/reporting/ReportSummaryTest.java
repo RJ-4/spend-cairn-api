@@ -27,6 +27,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,7 @@ class ReportSummaryTest {
     private static final String BREAKDOWN = "/api/v1/reports/breakdown";
     private static final String TREND = "/api/v1/reports/trend";
     private static final String COMPARISON = "/api/v1/reports/comparison";
+    private static final String COLLECTIONS = "/api/v1/collections";
 
     /** Midnight in India at the start of 15 March 2024, which in UTC is still the 14th. */
     private static final Instant NOW = Instant.parse("2024-03-14T18:30:00Z");
@@ -346,6 +348,172 @@ class ReportSummaryTest {
     }
 
     /**
+     * The list of collections, each collection and the list of its expenses agree with a simple calculation
+     * from random expenses, for every period and order (MON-10, COL-6, COL-8, COL-10). Another user's
+     * collections of the same names count nowhere.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void mon10Col6Col8Col10CollectionsMatchASimpleCalculation() throws Exception {
+        LocalDate today = LocalDate.of(2024, 3, 15);
+        Random random = new Random(SEED);
+        List<Row> rows = new ArrayList<>(randomRows(random).stream().filter(row -> !row.date().isAfter(today)).toList());
+        for (String date : List.of("2022-01-01", "2023-12-31", "2024-01-01", "2024-01-31", "2024-03-01")) {
+            rows.add(randomRow(random, LocalDate.parse(date)));
+        }
+        rows.add(row("2020-03-01", "DINING", "100", "100", "100", "PENDING"));
+        // In order of creation. The last one stays empty, and the two before it hold the same expenses.
+        List<Predicate<Row>> members = List.of(
+                row -> random.nextInt(3) == 0,
+                row -> row.date().getYear() == 2022 && random.nextInt(4) == 0,
+                row -> row.date().getYear() <= 2023 && random.nextInt(9) == 0,
+                row -> row.date().getYear() == 2020,
+                row -> row.date().getMonthValue() == 2,
+                row -> row.date().getMonthValue() == 2,
+                row -> false);
+        List<UUID> ids = new ArrayList<>();
+        List<List<Row>> held = new ArrayList<>();
+        UUID other = testData.createUser();
+        insert(userId, rows.stream().filter(row -> row.date().getYear() == 2021).toList());
+        for (int number = 0; number < members.size(); number++) {
+            ids.add(testData.createCollection(userId, "Test collection " + number));
+            held.add(new ArrayList<>());
+            testData.createCollection(other, "Test collection " + number);
+        }
+        List<Row> others = rows.subList(0, 100);
+        List<UUID> othersExpenses = insert(other, others);
+        UUID othersCollection = testData.createCollection(other, "Another");
+        othersExpenses.forEach(expense -> testData.putInCollection(other, othersCollection, expense));
+        for (Row row : rows.stream().filter(row -> row.date().getYear() != 2021).toList()) {
+            UUID expense = insert(userId, List.of(row)).getFirst();
+            for (int number = 0; number < members.size(); number++) {
+                if (members.get(number).test(row)) {
+                    testData.putInCollection(userId, ids.get(number), expense);
+                    held.get(number).add(row);
+                }
+            }
+        }
+        List<Integer> years = held.stream().flatMap(List::stream).map(row -> row.date().getYear()).distinct()
+                .sorted(Comparator.reverseOrder()).toList();
+
+        for (Case period : List.of(
+                current("", "1900-01-01", "2024-03-15"),
+                current("period=ALL_TIME", "1900-01-01", "2024-03-15"),
+                current("period=CURRENT_YEAR", "2024-01-01", "2024-03-15"),
+                current("period=CURRENT_YEAR&back=1", "2023-01-01", "2023-12-31"),
+                current("period=CURRENT_YEAR&back=2", "2022-01-01", "2022-12-31"),
+                current("period=CURRENT_YEAR&back=9", "2015-01-01", "2015-12-31"),
+                current("period=CUSTOM&from=2024-01-31&to=2024-03-01", "2024-01-31", "2024-03-01"),
+                current("period=CUSTOM&from=2020-03-01&to=2020-03-01", "2020-03-01", "2020-03-01"))) {
+            for (String sort : List.of("NEWEST", "OLDEST", "AMOUNT_HIGH", "AMOUNT_LOW")) {
+                nextMinute();
+                String query = period.query() + "&sort=" + sort;
+
+                assertThat(report(COLLECTIONS, query)).as("seed " + SEED + ", " + query)
+                        .isEqualTo(expectedCollections(period, sort, ids, held, years));
+            }
+        }
+        for (int number = 0; number < ids.size(); number++) {
+            nextMinute();
+            String at = "seed " + SEED + ", collection " + number;
+            List<Row> in = held.get(number);
+            Map<String, Object> expected = new HashMap<>();
+            expected.put("id", ids.get(number).toString());
+            expected.put("name", "Test collection " + number);
+            expected.put("expenseCount", in.size());
+            expected.put("firstDate", in.stream().map(Row::date).min(Comparator.naturalOrder())
+                    .map(LocalDate::toString).orElse(null));
+            expected.put("lastDate", in.stream().map(Row::date).max(Comparator.naturalOrder())
+                    .map(LocalDate::toString).orElse(null));
+            expected.put("totals", totals(in));
+            expected.put("categories", categories(in, Row::myExpense));
+
+            assertThat(report(COLLECTIONS + "/" + ids.get(number), "")).as(at)
+                    .isEqualTo(objectMapper.readTree(objectMapper.writeValueAsString(expected)));
+            assertThat(report(EXPENSES, "period=ALL_TIME&collection=" + ids.get(number)).get("totals")).as(at)
+                    .isEqualTo(tree(totals(in)));
+        }
+    }
+
+    /**
+     * Calculates the list of collections in the simplest way.
+     *
+     * @param period the period
+     * @param sort   the code of the order
+     * @param ids    the collections, in order of creation
+     * @param held   the expenses of each collection
+     * @param years  the years of all of them, newest first
+     * @return the answer that the list should give
+     *
+     * Throws no exceptions.
+     */
+    private JsonNode expectedCollections(Case period, String sort, List<UUID> ids, List<List<Row>> held,
+            List<Integer> years) {
+        boolean allTime = period.from().getYear() == 1900;
+        Function<Integer, LocalDate> last = number ->
+                held.get(number).stream().map(Row::date).max(Comparator.naturalOrder()).orElse(null);
+        Function<Integer, BigDecimal> amount = number -> sum(held.get(number), Row::myExpense);
+        List<Integer> listed = new ArrayList<>();
+        for (int number = 0; number < ids.size(); number++) {
+            if (allTime || !between(held.get(number), period.from(), period.to()).isEmpty()) {
+                listed.add(number);
+            }
+        }
+        listed.sort((one, two) -> {
+            if (last.apply(one) == null || last.apply(two) == null) {
+                int empty = Boolean.compare(last.apply(one) != null, last.apply(two) != null);
+                return empty != 0 ? empty : Integer.compare(two, one);
+            }
+            int byOrder = switch (sort) {
+                case "NEWEST" -> last.apply(two).compareTo(last.apply(one));
+                case "OLDEST" -> last.apply(one).compareTo(last.apply(two));
+                case "AMOUNT_HIGH" -> amount.apply(two).compareTo(amount.apply(one));
+                default -> amount.apply(one).compareTo(amount.apply(two));
+            };
+            if (byOrder == 0 && sort.startsWith("AMOUNT")) {
+                byOrder = last.apply(two).compareTo(last.apply(one));
+            }
+            return byOrder != 0 ? byOrder : Integer.compare(two, one);
+        });
+
+        boolean sectioned = allTime && !sort.startsWith("AMOUNT");
+        List<Map<String, Object>> sections = new ArrayList<>();
+        for (int number : listed) {
+            Integer year = sectioned && last.apply(number) != null ? last.apply(number).getYear() : null;
+            if (sections.isEmpty() || !java.util.Objects.equals(sections.getLast().get("year"), year)) {
+                Map<String, Object> section = new HashMap<>();
+                section.put("year", year);
+                section.put("collections", new ArrayList<>());
+                sections.add(section);
+            }
+            List<Row> in = held.get(number);
+            List<Row> inPeriod = between(in, period.from(), period.to());
+            Map<String, Object> row = new HashMap<>();
+            row.put("id", ids.get(number).toString());
+            row.put("name", "Test collection " + number);
+            row.put("expenseCount", in.size());
+            row.put("firstDate", in.stream().map(Row::date).min(Comparator.naturalOrder())
+                    .map(LocalDate::toString).orElse(null));
+            row.put("lastDate", in.isEmpty() ? null : last.apply(number).toString());
+            row.put("myExpenseAmount", text(amount.apply(number)));
+            row.put("periodMyExpenseAmount",
+                    inPeriod.size() < in.size() ? text(sum(inPeriod, Row::myExpense)) : null);
+            @SuppressWarnings("unchecked")
+            List<Object> collections = (List<Object>) sections.getLast().get("collections");
+            collections.add(row);
+        }
+        Map<String, Object> expected = new HashMap<>();
+        expected.put("from", period.from().toString());
+        expected.put("to", period.to().toString());
+        expected.put("count", listed.size());
+        expected.put("sectioned", sectioned);
+        expected.put("expenseYears", years);
+        expected.put("sections", sections);
+        return objectMapper.readTree(objectMapper.writeValueAsString(expected));
+    }
+
+    /**
      * The categories of each view come largest first, equal amounts by their code from A to Z, and one
      * with an amount of 0 is left out: a gift card that cost nothing in both views, and a cost that all
      * comes back in "My expenses" only (HOME-3, HOME-4).
@@ -510,6 +678,7 @@ class ReportSummaryTest {
      * Works out the totals of a set of expenses.
      *
      * @param rows the expenses
+     * @return the ID of each, in order
      * @return the three totals by their names in the API
      * @throws ArithmeticException if an amount has more than 2 decimals
      */
@@ -629,20 +798,23 @@ class ReportSummaryTest {
      *
      * @param user the user who owns them
      * @param rows the expenses
+     * @return the ID of each, in order
      * @throws org.springframework.dao.DataAccessException if the database refuses a row
      */
-    private void insert(UUID user, List<Row> rows) {
-        userTransaction.execute(user, () -> {
+    private List<UUID> insert(UUID user, List<Row> rows) {
+        return userTransaction.execute(user, () -> {
+            List<UUID> ids = new ArrayList<>();
             for (Row row : rows) {
+                ids.add(UUID.randomUUID());
                 jdbcTemplate.update("""
                         INSERT INTO expense (id, user_id, expense_date, description, payment_mode, bill_amount,
                                              paid_amount, expected_back_amount, repayment_status, category,
                                              category_source)
                         VALUES (?, ?, ?, 'Test expense', 'UPI', ?, ?, ?, ?, ?, 'USER')
-                        """, UUID.randomUUID(), user, row.date(), row.bill(), row.paid(), row.expectedBack(),
+                        """, ids.getLast(), user, row.date(), row.bill(), row.paid(), row.expectedBack(),
                         row.status(), row.category());
             }
-            return null;
+            return ids;
         });
     }
 
@@ -859,6 +1031,7 @@ class ReportSummaryTest {
      * Picks the expenses of some days.
      *
      * @param rows the expenses
+     * @return the ID of each, in order
      * @param from the first day
      * @param to   the last day
      * @return those dated from {@code from} to {@code to}, both included
