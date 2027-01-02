@@ -74,14 +74,15 @@ public class ExpenseListService {
      * @param userId  the user of the session
      * @param request what the caller sent
      * @return at most 30 expenses, newest expense date first (LIST-4) unless another order was asked for
-     * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, a category, the search, the
-     *                      order or the cursor is refused. The text of the refusal repeats nothing.
+     * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, {@code back}, a category, the
+     *                      search, the order or the cursor is refused. The text of the refusal repeats nothing.
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
      *                                                              committed
      */
     public ExpensePage list(UUID userId, ExpenseListRequest request) {
-        DateRange range = periodResolver.resolve(request.period(), request.from(), request.to());
+        DateRange range = periodResolver.resolve(request.period(), request.from(), request.to(),
+                request.back());
         Set<Category> categories = categories(request.category());
         DescriptionSearch search = search(request.search());
         ExpenseSort sort = sort(request.sort());

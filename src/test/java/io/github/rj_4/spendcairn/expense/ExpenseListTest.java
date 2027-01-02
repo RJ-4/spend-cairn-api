@@ -127,6 +127,38 @@ class ExpenseListTest extends ExpenseApiTestBase {
     }
 
     /**
+     * {@code back} moves a week, month or year back from the current one, and then gives the whole of it,
+     * as in the home summary (LIST-1). The totals are those of the same days.
+     *
+     * @param query the parameters that name the period
+     * @param from  its first day
+     * @param to    its last day
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "period=CURRENT_MONTH&back=0, 2026-12-01, 2026-12-23",
+        "period=CURRENT_MONTH&back=1, 2026-11-01, 2026-11-30",
+        "back=10, 2026-02-01, 2026-02-28",
+        "period=CURRENT_MONTH&back=34, 2024-02-01, 2024-02-29",
+        "period=CURRENT_YEAR&back=2, 2024-01-01, 2024-12-31",
+        "period=WEEK&back=1, 2026-12-14, 2026-12-20"
+    })
+    void list1BackTakesTheWholeEarlierPeriod(String query, LocalDate from, LocalDate to) throws Exception {
+        UUID first = insert(from.toString(), "OTHER", ADDED);
+        UUID last = insert(to.toString(), "OTHER", ADDED);
+        insert(from.minusDays(1).toString(), "OTHER", ADDED);
+        insert(to.plusDays(1).toString(), "OTHER", ADDED);
+
+        JsonNode list = list("?" + query);
+
+        assertThat(list.get("from").asString()).isEqualTo(from.toString());
+        assertThat(list.get("to").asString()).isEqualTo(to.toString());
+        assertThat(ids(list)).containsExactlyInAnyOrder(first, last);
+        assertThat(totals(list)).containsExactly("200.00", "200.00", "0.00");
+    }
+
+    /**
      * The list follows the date in India, which turns at 18:30 in UTC. Here that is also the end of a
      * month.
      *
@@ -604,6 +636,9 @@ class ExpenseListTest extends ExpenseApiTestBase {
         "period=CUSTOM&from=2026-01-01&to=2026-01-31&to=2026-01-31",
         "category=", "category=sentvalue", "category=dining", "category=DINING,HEALTH",
         "category=DINING&category=sentvalue", "category=%00",
+        "back=", "back=sentvalue", "back=-1", "back=10000", "back=1.5", "back=1&back=1",
+        "period=ALL_TIME&back=1", "period=ALL_TIME&back=0", "period=PREVIOUS_MONTH&back=1", "period=LAST_YEAR&back=1",
+        "period=CUSTOM&from=2026-01-01&to=2026-01-31&back=1", "period=CURRENT_YEAR&back=9999",
         "cursor=", "cursor=sentvalue", "cursor=%21%21%21", "cursor=a", "cursor=%00", "cursor=%F0%9F%98%80"
     })
     void list2ABadParameterIsRefused(String query) throws Exception {
