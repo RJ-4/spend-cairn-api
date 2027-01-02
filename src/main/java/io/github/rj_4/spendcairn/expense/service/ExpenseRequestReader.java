@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.ClockConfig;
+import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
 import io.github.rj_4.spendcairn.expense.enums.Category;
@@ -17,7 +18,6 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -36,10 +36,6 @@ class ExpenseRequestReader {
 
     private static final int LONGEST_DESCRIPTION = 200;
     private static final int LONGEST_NOTES = 1000;
-
-    /** Only the usual form. {@code UUID.fromString} alone also takes shorter groups. */
-    private static final Pattern UUID_FORM =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     private static final Pattern DATE_FORM = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
@@ -115,20 +111,6 @@ class ExpenseRequestReader {
             return new BigInteger(value.toString());
         }
         throw invalid(Map.of("version", value == null ? REQUIRED : "Must be a whole number."));
-    }
-
-    /**
-     * Reads an ID written in the usual 36-character form.
-     *
-     * @param value what was sent, or null
-     * @return the ID, or nothing if the value is not text of that form
-     *
-     * Throws no exceptions.
-     */
-    static Optional<UUID> uuid(Object value) {
-        return value instanceof String text && UUID_FORM.matcher(text).matches()
-                ? Optional.of(UUID.fromString(text))
-                : Optional.empty();
     }
 
     /**
@@ -218,7 +200,7 @@ class ExpenseRequestReader {
             errors.put("id", REQUIRED);
             return null;
         }
-        return uuid(value).orElseGet(() -> {
+        return IdText.uuid(value).orElseGet(() -> {
             errors.put("id", "Must be a UUID.");
             return null;
         });

@@ -125,6 +125,35 @@ public final class TestData {
     }
 
     /**
+     * Adds a collection of a user.
+     *
+     * @param userId the user who owns it
+     * @param name   its name
+     * @return its ID
+     * @throws org.springframework.dao.DataAccessException if the database refuses the row
+     */
+    public UUID createCollection(UUID userId, String name) {
+        UUID collectionId = UUID.randomUUID();
+        userTransaction.execute(userId, () -> jdbcTemplate.update(
+                "INSERT INTO collection (id, user_id, name) VALUES (?, ?, ?)", collectionId, userId, name));
+        return collectionId;
+    }
+
+    /**
+     * Puts an expense of a user into one of their collections.
+     *
+     * @param userId       the user who owns both
+     * @param collectionId the collection
+     * @param expenseId    the expense
+     * @throws org.springframework.dao.DataAccessException if the database refuses the row
+     */
+    public void putInCollection(UUID userId, UUID collectionId, UUID expenseId) {
+        userTransaction.execute(userId, () -> jdbcTemplate.update(
+                "INSERT INTO collection_expense (collection_id, expense_id, user_id) VALUES (?, ?, ?)",
+                collectionId, expenseId, userId));
+    }
+
+    /**
      * Removes the users this helper created. Their logins, sessions and expenses go with them.
      *
      * @throws org.springframework.dao.DataAccessException if a row cannot be removed

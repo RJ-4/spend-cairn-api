@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
+import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
@@ -192,7 +193,7 @@ public class ExpenseService {
      * @throws ApiException 404 {@code NOT_FOUND} if the text is not a UUID of the usual form
      */
     private static UUID expenseId(String id) {
-        return ExpenseRequestReader.uuid(id).orElseThrow(ExpenseService::notFound);
+        return IdText.uuid(id).orElseThrow(ExpenseService::notFound);
     }
 
     /**

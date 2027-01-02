@@ -159,7 +159,8 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @throws org.springframework.dao.DataAccessException if the database refuses the row or cannot be
      *                                                     written
      */
-    // Native SQL, because JPQL has no ON CONFLICT.
+    // Native SQL, because JPQL has no ON CONFLICT. It names no column, so that it covers every unique index:
+    // naming id let two identical requests at the same moment fail on the index of (id, user_id).
     @Modifying
     @Query(value = """
             INSERT INTO expense (id, user_id, expense_date, description, notes, payment_mode, bill_amount,
@@ -168,7 +169,7 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
                     :#{#expense.notes()}, :#{#expense.paymentMode().name()}, :#{#expense.billAmount()},
                     :#{#expense.paidAmount()}, :#{#expense.expectedBackAmount()},
                     :#{#expense.repaymentStatus()?.name()}, :#{#category.name()}, :#{#categorySource.name()})
-            ON CONFLICT (id) DO NOTHING
+            ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(UUID userId, NewExpense expense, Category category, CategorySource categorySource);
 

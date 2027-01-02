@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, get the totals and categories of a period for the home screen, see the share of each category (the breakdown), see the spending of each day and month (the trend) and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions, expenses and collections, and keeps each user's data apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, add, rename and delete a collection of expenses, list the expenses of a period with their totals, get the totals and categories of a period for the home screen, see the share of each category (the breakdown), see the spending of each day and month (the trend) and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -166,6 +166,15 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 | `cursor` | The `nextCursor` of the previous answer, sent with the same `sort`, for the next 30. `nextCursor` is `null` when there are no more. |
 
 The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. It is empty for the two orders by amount. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
+
+A collection groups expenses, such as those of a trip. The app makes its ID, as for an expense:
+
+```powershell
+$collection = @{ id = [guid]::NewGuid().ToString(); name = "Mumbai trip" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/collections -Headers $headers -ContentType "application/json" -Body $collection
+```
+
+A name has 1 to 50 characters and is used once, ignoring capitals (409 `COLLECTION_NAME_USED`), and a user has at most 200 collections (409 `COLLECTION_LIMIT`). `GET`, `PATCH` with a new `name`, and `DELETE /api/v1/collections/{id}` read, rename and delete one. Deleting keeps its expenses.
 
 `GET /api/v1/reports/summary` gives what the home screen shows of a period:
 
