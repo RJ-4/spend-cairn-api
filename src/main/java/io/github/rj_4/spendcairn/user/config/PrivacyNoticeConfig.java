@@ -23,13 +23,14 @@ class PrivacyNoticeConfig {
      */
     @Bean
     PrivacyNotice privacyNotice() {
-        return new PrivacyNotice(2, "Privacy notice", List.of(
+        return new PrivacyNotice(3, "Privacy notice", List.of(
                 "SpendCairn is a private hobby project for a few family members and friends. It is not a "
                         + "business, and it can be shut down at any time. You must be 18 or older to use it.",
                 "What is stored: your Google account ID, name and email address, and the expenses you add, "
-                        + "with their dates, descriptions, notes, amounts, payment modes and categories. Also "
-                        + "when you joined, when you accepted this notice, when your logins were last used, "
-                        + "and the list of email addresses that may log in.",
+                        + "with their dates, descriptions, notes, amounts, payment modes and categories, and the "
+                        + "collections you make, with their names and which expenses are in them. Also when you "
+                        + "joined, when you accepted this notice, when your logins were last used, and the list of "
+                        + "email addresses that may log in.",
                 "Where: on a server rented from Amazon Web Services in Mumbai, India. Its disk is encrypted, "
                         + "and so is the connection between the app and the server. Your expenses are not "
                         + "stored on your phone. The server's logs hold no names, email addresses or expenses. "
