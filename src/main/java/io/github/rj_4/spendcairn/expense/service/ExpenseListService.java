@@ -39,9 +39,6 @@ public class ExpenseListService {
     /** The most expenses on one page. */
     private static final int PAGE_SIZE = 30;
 
-    /** The most characters of a search, those of the longest description (MON-8). */
-    private static final int LONGEST_SEARCH = 200;
-
     private final PeriodResolver periodResolver;
     private final ReportingService reportingService;
     private final ExpenseRepository expenseRepository;
@@ -96,7 +93,7 @@ public class ExpenseListService {
         DateRange range = periodResolver.resolve(request.period(), request.from(), request.to(),
                 request.back());
         Set<Category> categories = categories(request.category());
-        DescriptionSearch search = search(request.search());
+        DescriptionSearch search = DescriptionSearch.sent(request.search());
         ExpenseSort sort = sort(request.sort());
         ExpenseCursor after = request.cursor() == null
                 ? ExpenseCursor.before(sort, range) : ExpenseCursor.read(sort, request.cursor());
@@ -207,32 +204,6 @@ public class ExpenseListService {
             }
         }
         return categories;
-    }
-
-    /**
-     * Reads the search, which may be sent once.
-     *
-     * @param values every value that was sent, or null
-     * @return the words to search for, or {@link DescriptionSearch#NONE} if none was sent or it is blank
-     * @throws ApiException 400 {@code INVALID_REQUEST} if it was sent twice, is longer than 200 characters
-     *                      or has a character that the database cannot store
-     */
-    private static DescriptionSearch search(List<String> values) {
-        if (values == null) {
-            return DescriptionSearch.NONE;
-        }
-        if (values.size() > 1) {
-            throw refused("The search may be sent once.");
-        }
-        String text = values.getFirst();
-        if (text.codePointCount(0, text.length()) > LONGEST_SEARCH) {
-            throw refused("The search must be at most 200 characters.");
-        }
-        if (text.codePoints().anyMatch(character -> character == 0
-                || (character >= Character.MIN_SURROGATE && character <= Character.MAX_SURROGATE))) {
-            throw refused("The search has a character that cannot be stored.");
-        }
-        return DescriptionSearch.of(text);
     }
 
     /**

@@ -177,6 +177,8 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/collections -He
 
 A name has 1 to 50 characters and is used once, ignoring capitals (409 `COLLECTION_NAME_USED`), and a user has at most 200 collections (409 `COLLECTION_LIMIT`). `GET`, `PATCH` with a new `name`, and `DELETE /api/v1/collections/{id}` read, rename and delete one. Deleting keeps its expenses.
 
+`GET /api/v1/collections` lists the collections, each with its `myExpenseAmount` and dates. It takes `period` (`ALL_TIME` when not sent, `CURRENT_YEAR` with `back`, or `CUSTOM` with `from` and `to`), `sort` (`NEWEST` when not sent, `OLDEST`, `AMOUNT_HIGH`, `AMOUNT_LOW`) and `search`, over the names. In all time the orders by date give one section for each year of the latest expense, with the empty collections first. `GET /api/v1/collections/{id}` also gives the totals and the own expense of each category.
+
 `PUT /api/v1/collections/{id}/expenses/{expenseId}` puts an expense in a collection and `DELETE` of the same address takes it out. Both answer with the collection's `expenseCount` and `myExpenseAmount`. Adding and editing an expense also take `collectionIds`, the collections that it is in afterwards, and every expense in an answer has `collections`.
 
 `GET /api/v1/reports/summary` gives what the home screen shows of a period:

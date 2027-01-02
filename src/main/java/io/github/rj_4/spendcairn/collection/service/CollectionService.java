@@ -4,12 +4,14 @@ import io.github.rj_4.spendcairn.collection.dto.request.CollectionAddRequest;
 import io.github.rj_4.spendcairn.collection.dto.request.CollectionRenameRequest;
 import io.github.rj_4.spendcairn.collection.entity.ExpenseCollection;
 import io.github.rj_4.spendcairn.collection.model.AddedCollection;
+import io.github.rj_4.spendcairn.collection.model.CollectionDetails;
 import io.github.rj_4.spendcairn.collection.model.NamedCollection;
 import io.github.rj_4.spendcairn.collection.repository.CollectionRepository;
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
+import io.github.rj_4.spendcairn.reporting.model.CollectionSummary;
 import io.github.rj_4.spendcairn.reporting.service.ReportingService;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.util.LinkedHashMap;
@@ -119,6 +121,23 @@ public class CollectionService {
             ExpenseCollection stored = find(userId, collectionId);
             return new NamedCollection(stored.getId(), stored.getName());
         });
+    }
+
+    /**
+     * Gives a collection of a user with what it holds: how many expenses, their dates, totals and
+     * categories (COL-10).
+     *
+     * @param userId     the user of the session
+     * @param collection a collection of the user, as {@link #get}, {@link #add} or {@link #rename} gave it
+     * @return the collection with what it holds
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionDetails details(UUID userId, NamedCollection collection) {
+        CollectionSummary summary = reportingService.collectionSummary(userId, collection.id());
+        return new CollectionDetails(collection.id(), collection.name(), summary.expenseCount(), summary.firstDate(),
+                summary.lastDate(), summary.totals(), summary.categories());
     }
 
     /**

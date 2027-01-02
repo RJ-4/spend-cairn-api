@@ -1,11 +1,15 @@
 package io.github.rj_4.spendcairn.collection.controller;
 
 import io.github.rj_4.spendcairn.collection.dto.request.CollectionAddRequest;
+import io.github.rj_4.spendcairn.collection.dto.request.CollectionListRequest;
 import io.github.rj_4.spendcairn.collection.dto.request.CollectionRenameRequest;
 import io.github.rj_4.spendcairn.collection.dto.response.CollectionCountResponse;
+import io.github.rj_4.spendcairn.collection.dto.response.CollectionListResponse;
 import io.github.rj_4.spendcairn.collection.dto.response.CollectionResponse;
+import io.github.rj_4.spendcairn.collection.mapper.CollectionResponseMapper;
 import io.github.rj_4.spendcairn.collection.model.AddedCollection;
 import io.github.rj_4.spendcairn.collection.model.NamedCollection;
+import io.github.rj_4.spendcairn.collection.service.CollectionListService;
 import io.github.rj_4.spendcairn.collection.service.CollectionService;
 import io.github.rj_4.spendcairn.common.AmountText;
 import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
@@ -30,16 +34,38 @@ import org.springframework.web.bind.annotation.RestController;
 class CollectionController {
 
     private final CollectionService collectionService;
+    private final CollectionListService collectionListService;
+    private final CollectionResponseMapper collectionResponseMapper;
 
     /**
      * Creates the controller.
      *
-     * @param collectionService holds the rules of the collections
+     * @param collectionService        holds the rules of one collection
+     * @param collectionListService    holds the rules of the list
+     * @param collectionResponseMapper turns what the services give into answers
      *
      * Throws no exceptions.
      */
-    CollectionController(CollectionService collectionService) {
+    CollectionController(CollectionService collectionService, CollectionListService collectionListService,
+            CollectionResponseMapper collectionResponseMapper) {
         this.collectionService = collectionService;
+        this.collectionListService = collectionListService;
+        this.collectionResponseMapper = collectionResponseMapper;
+    }
+
+    /**
+     * {@code GET /api/v1/collections}: lists the collections of the user of the session for a period, with
+     * their totals (COL-5 to COL-9). Parameters that it does not know are ignored.
+     *
+     * @param userId  the user of the session
+     * @param request the parameters of the address, as {@link CollectionListRequestResolver} reads them
+     * @return the list
+     * @throws io.github.rj_4.spendcairn.common.ApiException as {@link CollectionListService#list} says
+     * @throws org.springframework.dao.DataAccessException   if the database cannot be read
+     */
+    @GetMapping
+    CollectionListResponse list(@AuthenticationPrincipal UUID userId, CollectionListRequest request) {
+        return collectionResponseMapper.list(collectionListService.list(userId, request));
     }
 
     /**
@@ -56,7 +82,7 @@ class CollectionController {
             @RequestBody CollectionAddRequest request) {
         AddedCollection added = collectionService.add(userId, request);
         HttpStatus status = added.created() ? HttpStatus.CREATED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(response(added.collection()));
+        return ResponseEntity.status(status).body(response(userId, added.collection()));
     }
 
     /**
@@ -70,7 +96,7 @@ class CollectionController {
      */
     @GetMapping("/{id}")
     CollectionResponse get(@AuthenticationPrincipal UUID userId, @PathVariable String id) {
-        return response(collectionService.get(userId, id));
+        return response(userId, collectionService.get(userId, id));
     }
 
     /**
@@ -86,7 +112,7 @@ class CollectionController {
     @PatchMapping("/{id}")
     CollectionResponse rename(@AuthenticationPrincipal UUID userId, @PathVariable String id,
             @RequestBody CollectionRenameRequest request) {
-        return response(collectionService.rename(userId, id, request));
+        return response(userId, collectionService.rename(userId, id, request));
     }
 
     /**
@@ -150,14 +176,14 @@ class CollectionController {
     }
 
     /**
-     * Turns a collection into its answer.
+     * Turns a collection into its answer, with what it holds.
      *
+     * @param userId     the user of the session
      * @param collection the collection
      * @return the answer
-     *
-     * Throws no exceptions.
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
-    private static CollectionResponse response(NamedCollection collection) {
-        return new CollectionResponse(collection.id(), collection.name());
+    private CollectionResponse response(UUID userId, NamedCollection collection) {
+        return collectionResponseMapper.response(collectionService.details(userId, collection));
     }
 }

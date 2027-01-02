@@ -40,6 +40,19 @@ public interface CollectionRepository extends Repository<ExpenseCollection, UUID
     Optional<ExpenseCollection> findByIdAndUserId(UUID id, UUID userId);
 
     /**
+     * Finds the collections of a user whose name holds every word (COL-9).
+     *
+     * @param userId   the user
+     * @param patterns the words as {@code DescriptionSearch} writes them, which also means no search
+     * @return the collections, in no order
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    // Native SQL, because JPQL cannot match one column against a list of patterns.
+    @Query(value = "SELECT * FROM collection WHERE user_id = :userId "
+            + "AND name ILIKE ALL (string_to_array(:patterns, ' '))", nativeQuery = true)
+    List<ExpenseCollection> findByName(UUID userId, String patterns);
+
+    /**
      * Counts the collections of a user.
      *
      * @param userId the user

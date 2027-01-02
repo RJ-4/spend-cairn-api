@@ -89,6 +89,12 @@ class ReportingRepositoryTest {
         DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
 
         userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.collectionAmounts(other, year)).isEmpty();
+            assertThat(reportingRepository.collectionAmounts(owner, year)).containsOnlyKeys(collection);
+            assertThat(reportingRepository.collectionYears(other)).isEmpty();
+            assertThat(reportingRepository.collectionYears(owner)).containsExactly(2026);
+            assertThat(reportingRepository.collectionCategories(other, collection)).isEmpty();
+            assertThat(reportingRepository.collectionCategories(owner, collection)).hasSize(1);
             assertThat(reportingRepository.collectionCount(other, collection).expenseCount()).isZero();
             assertThat(reportingRepository.collectionCount(owner, collection).expenseCount()).isEqualTo(1);
             assertThat(reportingRepository.collectionCount(owner, collection).myExpenseAmount())
