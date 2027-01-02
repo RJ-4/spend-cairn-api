@@ -142,7 +142,7 @@ class ExpenseAddTest extends ExpenseApiTestBase {
                 {"id": "%s", "date": "2026-01-15", "description": "Test expense", "notes": null,
                  "paymentMode": "UPI", "billAmount": "500.00", "paidAmount": "500.00",
                  "expectedBackAmount": "0.00", "repaymentStatus": null, "myExpenseAmount": "500.00",
-                 "pendingBackAmount": "0.00", "category": "OTHER", "version": 0}
+                 "pendingBackAmount": "0.00", "category": "OTHER", "version": 0, "collections": []}
                 """.formatted(request.get("id"))));
         assertThat(category(request.get("id"))).isEqualTo("OTHER/DEFAULT");
     }

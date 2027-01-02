@@ -29,7 +29,9 @@ import java.util.List;
  *                 {@code AMOUNT_LOW} (LIST-7). If not sent, {@code NEWEST}.
  * @param cursor   optional: the {@code nextCursor} of the previous answer, as it was given. If not sent,
  *                 the first page.
+ * @param collection optional: the ID of a collection, whose expenses alone are listed. Every value that was
+ *                 sent, so that the service can refuse a second one.
  */
 public record ExpenseListRequest(String period, String from, String to, String back, List<String> category,
-        List<String> search, String sort, String cursor) {
+        List<String> search, String sort, String cursor, List<String> collection) {
 }

@@ -73,6 +73,8 @@ class ExpenseRepositoryTest {
         UUID other = testData.createUser();
         UUID id = testData.createExpense(owner);
         String row = row(owner, id);
+        UUID collection = testData.createCollection(owner, "Test collection");
+        testData.putInCollection(owner, collection, id);
 
         userTransaction.execute(owner, () -> {
             assertThat(expenseRepository.findByIdAndUserId(id, other)).as("find").isEmpty();
@@ -82,8 +84,14 @@ class ExpenseRepositoryTest {
                 assertThat(page(sort, other, year)).as("list %s", sort).isEmpty();
                 assertThat(page(sort, owner, year)).as("own list %s", sort).hasSize(1);
             }
+            assertThat(expenseRepository.findPage(other, year, List.of("OTHER"), DescriptionSearch.NONE,
+                    collection.toString(), ExpenseCursor.before(ExpenseSort.NEWEST, year), Limit.of(10)))
+                    .as("list of a collection").isEmpty();
+            assertThat(expenseRepository.findPage(owner, year, List.of("OTHER"), DescriptionSearch.NONE,
+                    collection.toString(), ExpenseCursor.before(ExpenseSort.NEWEST, year), Limit.of(10)))
+                    .as("own list of a collection").hasSize(1);
             NewExpense changed = new NewExpense(id, LocalDate.of(2026, 1, 1), "Changed", null, PaymentMode.CASH,
-                    BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null);
+                    BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null, null);
             assertThat(expenseRepository.updateIfVersion(other, 0, changed)).as("edit").isZero();
             assertThat(expenseRepository.updateCategory(id, other, Category.DINING, CategorySource.USER))
                     .as("category").isZero();
@@ -109,7 +117,7 @@ class ExpenseRepositoryTest {
         try (ExecutorService executorService = Executors.newFixedThreadPool(atOnce)) {
             for (int round = 0; round < 100; round++) {
                 NewExpense expense = new NewExpense(UUID.randomUUID(), LocalDate.of(2026, 1, 1), "Test expense", null,
-                        PaymentMode.UPI, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null);
+                        PaymentMode.UPI, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null, null);
                 CyclicBarrier together = new CyclicBarrier(atOnce);
                 List<Future<Integer>> sent = new ArrayList<>();
                 for (int request = 0; request < atOnce; request++) {
@@ -156,13 +164,14 @@ class ExpenseRepositoryTest {
         ExpenseCursor before = ExpenseCursor.before(sort, range);
         Limit limit = Limit.of(10);
         return switch (sort) {
-            case NEWEST -> expenseRepository.findPage(userId, range, categories, DescriptionSearch.NONE, before, limit);
-            case OLDEST -> expenseRepository.findPageOldestFirst(userId, range, categories, DescriptionSearch.NONE,
+            case NEWEST -> expenseRepository.findPage(userId, range, categories, DescriptionSearch.NONE, "",
                     before, limit);
+            case OLDEST -> expenseRepository.findPageOldestFirst(userId, range, categories, DescriptionSearch.NONE,
+                    "", before, limit);
             case AMOUNT_HIGH -> expenseRepository.findPageHighestFirst(userId, range, categories,
-                    DescriptionSearch.NONE, before, limit);
+                    DescriptionSearch.NONE, "", before, limit);
             case AMOUNT_LOW -> expenseRepository.findPageLowestFirst(userId, range, categories,
-                    DescriptionSearch.NONE, before, limit);
+                    DescriptionSearch.NONE, "", before, limit);
         };
     }
 

@@ -51,7 +51,7 @@ class ExpenseEditTest extends ExpenseApiTestBase {
                 {"id": "%s", "date": "2025-12-31", "description": "Changed expense", "notes": "New notes",
                  "paymentMode": "CASH", "billAmount": "3000.00", "paidAmount": "2500.50",
                  "expectedBackAmount": "2000.00", "repaymentStatus": "RECEIVED", "myExpenseAmount": "500.50",
-                 "pendingBackAmount": "0.00", "category": "TRAVEL", "version": 1}
+                 "pendingBackAmount": "0.00", "category": "TRAVEL", "version": 1, "collections": []}
                 """.formatted(id)));
         assertThat(body(200, view(id))).isEqualTo(edited);
         assertThat(category(id)).isEqualTo("TRAVEL/USER");

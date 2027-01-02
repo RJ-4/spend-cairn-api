@@ -9,15 +9,18 @@ import io.github.rj_4.spendcairn.collection.repository.CollectionRepository;
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
+import io.github.rj_4.spendcairn.reporting.service.ReportingService;
 import io.github.rj_4.spendcairn.user.service.AccountService;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * The rules of the collections (COL-1 to COL-3). Every access to the database runs in
+ * The rules of the collections (COL-1 to COL-3, COL-11). Every access to the database runs in
  * {@link UserTransaction} and also names the user (SEC-1), so no method here is {@code @Transactional}.
  */
 @Service
@@ -32,6 +35,7 @@ public class CollectionService {
     private final CollectionRepository collectionRepository;
     private final UserTransaction userTransaction;
     private final AccountService accountService;
+    private final ReportingService reportingService;
 
     /**
      * Creates the service.
@@ -39,14 +43,16 @@ public class CollectionService {
      * @param collectionRepository reads and writes the collections
      * @param userTransaction      runs the database work for one user
      * @param accountService       keeps an account from being deleted while its collections are written
+     * @param reportingService     adds up what a collection holds
      *
      * Throws no exceptions.
      */
     CollectionService(CollectionRepository collectionRepository, UserTransaction userTransaction,
-            AccountService accountService) {
+            AccountService accountService, ReportingService reportingService) {
         this.collectionRepository = collectionRepository;
         this.userTransaction = userTransaction;
         this.accountService = accountService;
+        this.reportingService = reportingService;
     }
 
     /**
@@ -75,7 +81,7 @@ public class CollectionService {
         }
         return userTransaction.execute(userId, () -> {
             accountService.holdAccount(userId);
-            collectionRepository.lockCollections(userId);
+            collectionRepository.lockChanges(userId);
             ExpenseCollection stored = collectionRepository.findByIdAndUserId(id, userId).orElse(null);
             if (stored != null) {
                 if (!stored.getName().equals(name)) {
@@ -136,7 +142,7 @@ public class CollectionService {
         UUID collectionId = collectionId(id);
         return userTransaction.execute(userId, () -> {
             accountService.holdAccount(userId);
-            collectionRepository.lockCollections(userId);
+            collectionRepository.lockChanges(userId);
             find(userId, collectionId);
             Map<String, String> errors = new LinkedHashMap<>();
             String name = name(request.name(), errors);
@@ -172,6 +178,79 @@ public class CollectionService {
     }
 
     /**
+     * Puts an expense of a user in one of their collections. If it is in it, nothing changes. The expense
+     * and its version stay as they are.
+     *
+     * @param userId    the user of the session
+     * @param id        the ID of the collection as the caller wrote it
+     * @param expenseId the ID of the expense as the caller wrote it
+     * @return what the collection holds afterwards
+     * @throws ApiException 404 {@code NOT_FOUND} if the user has no collection or no expense with its ID,
+     *                      and 401 {@code UNAUTHENTICATED} if the account was deleted while the request ran
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
+     *                                                              written
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionCount putExpense(UUID userId, String id, String expenseId) {
+        return changeMembership(userId, id, expenseId, collectionRepository::insertMembership);
+    }
+
+    /**
+     * Takes an expense of a user out of one of their collections. If it is not in it, nothing changes.
+     * The expense and its version stay as they are.
+     *
+     * @param userId    the user of the session
+     * @param id        the ID of the collection as the caller wrote it
+     * @param expenseId the ID of the expense as the caller wrote it
+     * @return what the collection holds afterwards
+     * @throws ApiException as {@link #putExpense} says
+     * @throws org.springframework.dao.DataAccessException          if the database cannot be read or
+     *                                                              written
+     * @throws org.springframework.transaction.TransactionException if no transaction can be started or
+     *                                                              committed
+     */
+    public CollectionCount removeExpense(UUID userId, String id, String expenseId) {
+        return changeMembership(userId, id, expenseId, collectionRepository::deleteMembership);
+    }
+
+    /**
+     * Checks that both are the user's, changes the membership and adds up the collection.
+     *
+     * @param userId    the user of the session
+     * @param id        the ID of the collection as the caller wrote it
+     * @param expenseId the ID of the expense as the caller wrote it
+     * @param change    puts the expense in or takes it out
+     * @return what the collection holds afterwards
+     * @throws ApiException as {@link #putExpense} says
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    private CollectionCount changeMembership(UUID userId, String id, String expenseId, MembershipChange change) {
+        UUID collectionId = IdText.uuid(id).orElseThrow(CollectionService::noSuchPair);
+        UUID expense = IdText.uuid(expenseId).orElseThrow(CollectionService::noSuchPair);
+        userTransaction.execute(userId, () -> {
+            accountService.holdAccount(userId);
+            if (collectionRepository.lockCollections(userId, List.of(collectionId)).isEmpty()
+                    || collectionRepository.lockExpense(userId, expense).isEmpty()) {
+                throw noSuchPair();
+            }
+            return change.apply(userId, collectionId, expense);
+        });
+        return reportingService.collectionCount(userId, collectionId);
+    }
+
+    /**
+     * Makes the refusal of a collection or an expense that is not the user's.
+     *
+     * @return the refusal, which does not say which of the two it is (SEC-1)
+     *
+     * Throws no exceptions.
+     */
+    private static ApiException noSuchPair() {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "There is no such collection or expense.");
+    }
+
+    /**
      * Finds a collection of a user. It runs in the user's transaction.
      *
      * @param userId       the user of the session
@@ -187,7 +266,7 @@ public class CollectionService {
 
     /**
      * Refuses a name that another collection of the user has, ignoring capitals. It runs in the user's
-     * transaction, after {@link CollectionRepository#lockCollections}.
+     * transaction, after {@link CollectionRepository#lockChanges}.
      *
      * @param userId the user of the session
      * @param name   the checked name
@@ -296,5 +375,20 @@ public class CollectionService {
     private static ApiException idConflict() {
         return new ApiException(HttpStatus.CONFLICT, "COLLECTION_ID_CONFLICT",
                 "This ID is already used for another collection.");
+    }
+
+    /** A change of whether an expense is in a collection. */
+    private interface MembershipChange {
+
+        /**
+         * Makes the change.
+         *
+         * @param userId       the user
+         * @param collectionId the collection
+         * @param expenseId    the expense
+         * @return how many rows changed
+         * @throws org.springframework.dao.DataAccessException if the database cannot be written
+         */
+        int apply(UUID userId, UUID collectionId, UUID expenseId);
     }
 }

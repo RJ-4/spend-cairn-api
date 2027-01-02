@@ -5,6 +5,7 @@ import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,8 +22,9 @@ import java.util.UUID;
  * @param expectedBackAmount the amount expected back
  * @param repaymentStatus    where that amount stands, or null if it is 0
  * @param category           the category that was sent, or null if none was, and the stored one then stays
+ * @param collectionIds      the collections that it is to be in, or null if none were sent
  */
 public record NewExpense(UUID id, LocalDate date, String description, String notes, PaymentMode paymentMode,
         BigDecimal billAmount, BigDecimal paidAmount, BigDecimal expectedBackAmount, RepaymentStatus repaymentStatus,
-        Category category) {
+        Category category, Set<UUID> collectionIds) {
 }

@@ -12,6 +12,7 @@ import io.github.rj_4.spendcairn.expense.model.ExpenseDetails;
 import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -74,6 +75,6 @@ class ExpenseResponseMapperTest {
     private static ExpenseDetails expense(BigDecimal billAmount) {
         return new ExpenseDetails(UUID.randomUUID(), LocalDate.of(2026, 1, 1), "Made-up dinner", null,
                 PaymentMode.values()[0], billAmount, new BigDecimal("400.5"), new BigDecimal("300.25"),
-                RepaymentStatus.values()[0], new BigDecimal("100"), new BigDecimal("200.0"), Category.OTHER, 0);
+                RepaymentStatus.values()[0], new BigDecimal("100"), new BigDecimal("200.0"), Category.OTHER, 0, List.of());
     }
 }

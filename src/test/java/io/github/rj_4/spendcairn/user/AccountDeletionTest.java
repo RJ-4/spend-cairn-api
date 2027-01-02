@@ -203,6 +203,17 @@ class AccountDeletionTest {
 
         assertThat(renamed.statusCode()).isEqualTo(401);
         assertThat(rowsOf(renaming).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
+
+        UUID ticking = testData.createUser();
+        String tickingAuthorization = accepted(ticking);
+        String membership = "/api/v1/collections/" + testData.createCollection(ticking, "Test collection")
+                + "/expenses/" + testData.createExpense(ticking);
+
+        HttpResponse<String> ticked = sendWhileDeletionIsOpen(ticking,
+                () -> LocalHttp.send(port, "PUT", membership, tickingAuthorization));
+
+        assertThat(ticked.statusCode()).isEqualTo(401);
+        assertThat(rowsOf(ticking).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
     }
 
     /**

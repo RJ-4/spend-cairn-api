@@ -64,10 +64,39 @@ class ReportingRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
-                assertThat(amounts(reportingRepository.totals(other, year, categories, DescriptionSearch.NONE))).containsExactly("0", "0", "0");
-                assertThat(amounts(reportingRepository.totals(owner, year, categories, DescriptionSearch.NONE)))
+                assertThat(amounts(reportingRepository.totals(other, year, categories, DescriptionSearch.NONE, null))).containsExactly("0", "0", "0");
+                assertThat(amounts(reportingRepository.totals(owner, year, categories, DescriptionSearch.NONE, null)))
                         .containsExactly("300", "500", "200");
             }
+            return null;
+        });
+    }
+
+    /**
+     * The count, the sum and the totals of a collection that name another user are 0, and those that name
+     * the owner hold only the expense that is in it (COL-11).
+     *
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read or written
+     */
+    @Test
+    void col11Sec1TheTotalsOfACollectionNameTheUser() {
+        testData = new TestData(jdbcTemplate, userTransaction);
+        UUID owner = testData.createUser();
+        UUID other = testData.createUser();
+        UUID collection = testData.createCollection(owner, "Test collection");
+        testData.putInCollection(owner, collection, testData.createExpense(owner, "500", "500", "200", "PENDING"));
+        testData.createExpense(owner);
+        DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+
+        userTransaction.execute(owner, () -> {
+            assertThat(reportingRepository.collectionCount(other, collection).expenseCount()).isZero();
+            assertThat(reportingRepository.collectionCount(owner, collection).expenseCount()).isEqualTo(1);
+            assertThat(reportingRepository.collectionCount(owner, collection).myExpenseAmount())
+                    .isEqualByComparingTo("300");
+            assertThat(amounts(reportingRepository.totals(other, year, List.of(), DescriptionSearch.NONE, collection)))
+                    .containsExactly("0", "0", "0");
+            assertThat(amounts(reportingRepository.totals(owner, year, List.of(), DescriptionSearch.NONE, collection)))
+                    .containsExactly("300", "500", "200");
             return null;
         });
     }
@@ -111,15 +140,15 @@ class ReportingRepositoryTest {
 
         userTransaction.execute(owner, () -> {
             for (List<String> categories : List.of(List.<String>of(), List.of("OTHER"))) {
-                assertThat(reportingRepository.dayTotals(other, year, categories, DescriptionSearch.NONE, asked)).isEmpty();
-                List<DayTotal> days = reportingRepository.dayTotals(owner, year, categories, DescriptionSearch.NONE, asked);
+                assertThat(reportingRepository.dayTotals(other, year, categories, DescriptionSearch.NONE, null, asked)).isEmpty();
+                List<DayTotal> days = reportingRepository.dayTotals(owner, year, categories, DescriptionSearch.NONE, null, asked);
                 assertThat(days).extracting(DayTotal::date).containsExactly(day);
                 assertThat(days.getFirst().myExpenseAmount()).isEqualByComparingTo("300.50");
             }
-            assertThat(reportingRepository.dayTotals(owner, year, List.of("DINING"), DescriptionSearch.NONE, asked)).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, later, List.of(), DescriptionSearch.NONE, asked)).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, List.of(day.plusDays(1)))).isEmpty();
-            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, List.of())).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of("DINING"), DescriptionSearch.NONE, null, asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, later, List.of(), DescriptionSearch.NONE, null, asked)).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, null, List.of(day.plusDays(1)))).isEmpty();
+            assertThat(reportingRepository.dayTotals(owner, year, List.of(), DescriptionSearch.NONE, null, List.of())).isEmpty();
             return null;
         });
     }

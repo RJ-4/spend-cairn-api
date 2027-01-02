@@ -161,6 +161,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 | `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `ALL_TIME` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
 | `back` | How many weeks, months or years before the current one, 1 to 4 digits, with `WEEK`, `CURRENT_MONTH` (also when `period` is not sent) or `CURRENT_YEAR` only, as in the home summary. Above 0 the dates are the whole week, month or year. |
+| `collection` | The ID of one of your collections, for its expenses only. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `sort` | `NEWEST` (when not sent), `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW`. An amount is the user's own expense, and expenses of the same amount are newest first. |
 | `cursor` | The `nextCursor` of the previous answer, sent with the same `sort`, for the next 30. `nextCursor` is `null` when there are no more. |
@@ -175,6 +176,8 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/collections -He
 ```
 
 A name has 1 to 50 characters and is used once, ignoring capitals (409 `COLLECTION_NAME_USED`), and a user has at most 200 collections (409 `COLLECTION_LIMIT`). `GET`, `PATCH` with a new `name`, and `DELETE /api/v1/collections/{id}` read, rename and delete one. Deleting keeps its expenses.
+
+`PUT /api/v1/collections/{id}/expenses/{expenseId}` puts an expense in a collection and `DELETE` of the same address takes it out. Both answer with the collection's `expenseCount` and `myExpenseAmount`. Adding and editing an expense also take `collectionIds`, the collections that it is in afterwards, and every expense in an answer has `collections`.
 
 `GET /api/v1/reports/summary` gives what the home screen shows of a period:
 
