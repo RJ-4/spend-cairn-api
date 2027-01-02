@@ -29,7 +29,7 @@ class PrivacyNoticeTest {
         assertThat("version " + privacyNotice.version() + ", text " + fingerprint)
                 .as("The notice changed. If its meaning changed, raise the version, so that users accept it "
                         + "again (design section 4). Then write the version and the fingerprint here.")
-                .isEqualTo("version 2, text 38cd3ea19d1e1a7088d00068646351e4ff19d1fe3090755ef45681dc629abbd8");
+                .isEqualTo("version 3, text 44ea41ba882fe5919a25a34d9c04adc85f14a884849f5059b64f4873b46f03a7");
     }
 
     /**
@@ -42,7 +42,7 @@ class PrivacyNoticeTest {
         assertThat(String.join("\n", privacyNotice.paragraphs()))
                 .contains("private hobby project")
                 .contains("18 or older")
-                .contains("What is stored")
+                .contains("What is stored", "collections you make, with their names")
                 .contains("AI provider outside India", "placeholders")
                 .contains("delete your account", "under Profile")
                 .contains("Backup copies", "7 days")

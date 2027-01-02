@@ -111,6 +111,42 @@ class DatabaseMigrationTest {
     }
 
     /**
+     * Checks that the migration to collections keeps the expenses of the version before, that an expense of
+     * that time can join a collection of its user, and that a user cannot have two names that differ only in
+     * capitals, also in letters outside English (COL-1). The rows are added in a new schema that is migrated
+     * only as far as the version before. The schema is removed afterwards.
+     *
+     * @throws AssertionError if a row is lost or a rule does not hold
+     */
+    @Test
+    void col1V6KeepsExpensesAndAddsCollections() {
+        String schema = newSchemaName();
+        try {
+            flywayFor(schema).target("5").load().migrate();
+            UUID user = UUID.randomUUID();
+            UUID expense = UUID.randomUUID();
+            UUID collection = UUID.randomUUID();
+            owner().update("INSERT INTO " + schema + ".app_user (id, display_name) VALUES (?, 'Test user')", user);
+            owner().update("INSERT INTO " + schema + ".expense (id, user_id, expense_date, description,"
+                    + " payment_mode, bill_amount, paid_amount, category_source)"
+                    + " VALUES (?, ?, DATE '2026-01-15', 'Test expense', 'UPI', 500, 500, 'USER')", expense, user);
+
+            flywayFor(schema).load().migrate();
+
+            String add = "INSERT INTO " + schema + ".collection (id, user_id, name) VALUES (?, ?, ?)";
+            owner().update(add, collection, user, "\u00c9t\u00e9 \u0394\u0395\u039b");
+            owner().update("INSERT INTO " + schema + ".collection_expense (collection_id, expense_id, user_id)"
+                    + " VALUES (?, ?, ?)", collection, expense, user);
+            TestData.assertRejectedBy("collection_user_name",
+                    () -> owner().update(add, UUID.randomUUID(), user, "\u00e9T\u00c9 \u03b4\u03b5\u03bb"));
+            assertThat(owner().queryForObject("SELECT count(*) FROM " + schema + ".collection_expense",
+                    Integer.class)).isEqualTo(1);
+        } finally {
+            drop(schema);
+        }
+    }
+
+    /**
      * Makes a name for a schema that does not exist yet.
      *
      * @return the name, of letters, digits and underscores only

@@ -177,6 +177,46 @@ class AccountDeletionTest {
     }
 
     /**
+     * A collection added or renamed while the account is being deleted is refused as the request of a
+     * session that has ended, and leaves nothing.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void prof3ACollectionWrittenDuringTheDeletionIsRefused() throws Exception {
+        UUID adding = testData.createUser();
+        String addingAuthorization = accepted(adding);
+        String collection = "{\"id\": \"" + UUID.randomUUID() + "\", \"name\": \"Test collection\"}";
+
+        HttpResponse<String> added = sendWhileDeletionIsOpen(adding,
+                () -> LocalHttp.post(port, "/api/v1/collections", collection, addingAuthorization));
+
+        assertThat(added.statusCode()).isEqualTo(401);
+        assertThat(rowsOf(adding).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
+
+        UUID renaming = testData.createUser();
+        String renamingAuthorization = accepted(renaming);
+        UUID collectionId = testData.createCollection(renaming, "Test collection");
+
+        HttpResponse<String> renamed = sendWhileDeletionIsOpen(renaming, () -> LocalHttp.patch(port,
+                "/api/v1/collections/" + collectionId, "{\"name\": \"Changed\"}", renamingAuthorization));
+
+        assertThat(renamed.statusCode()).isEqualTo(401);
+        assertThat(rowsOf(renaming).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
+
+        UUID ticking = testData.createUser();
+        String tickingAuthorization = accepted(ticking);
+        String membership = "/api/v1/collections/" + testData.createCollection(ticking, "Test collection")
+                + "/expenses/" + testData.createExpense(ticking);
+
+        HttpResponse<String> ticked = sendWhileDeletionIsOpen(ticking,
+                () -> LocalHttp.send(port, "PUT", membership, tickingAuthorization));
+
+        assertThat(ticked.statusCode()).isEqualTo(401);
+        assertThat(rowsOf(ticking).values()).allSatisfy(rows -> assertThat(rows).isEmpty());
+    }
+
+    /**
      * A second deletion that runs at the same moment as the first succeeds too.
      *
      * @throws Exception if a request fails
@@ -280,7 +320,8 @@ class AccountDeletionTest {
         jdbcTemplate.update("INSERT INTO user_identity (provider, subject, user_id, email) VALUES ('GOOGLE', ?, ?, ?)",
                 UUID.randomUUID().toString(), user, "test@example.com");
         testData.createSession(user);
-        testData.createExpense(user);
+        testData.putInCollection(user, testData.createCollection(user, "Test collection"),
+                testData.createExpense(user));
         return user;
     }
 
@@ -299,7 +340,8 @@ class AccountDeletionTest {
                 WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
                   AND table_name <> 'flyway_schema_history'
                 """, String.class);
-        assertThat(tables).contains("app_user", "user_identity", "login_session", "expense");
+        assertThat(tables).contains("app_user", "user_identity", "login_session", "expense", "collection",
+                "collection_expense");
         Map<String, List<String>> rows = new LinkedHashMap<>();
         for (String table : tables) {
             rows.put(table, ownerJdbcTemplate.queryForList("SELECT t::text FROM " + table

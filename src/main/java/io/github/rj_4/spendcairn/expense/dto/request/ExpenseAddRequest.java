@@ -15,7 +15,8 @@ package io.github.rj_4.spendcairn.expense.dto.request;
  * @param expectedBackAmount the amount expected back
  * @param repaymentStatus    where that amount stands
  * @param category           the category
+ * @param collectionIds      the IDs of the collections that the expense is in, as an array. Optional.
  */
 public record ExpenseAddRequest(Object id, Object date, Object description, Object notes, Object paymentMode,
-        Object billAmount, Object paidAmount, Object expectedBackAmount, Object repaymentStatus, Object category) {
+        Object billAmount, Object paidAmount, Object expectedBackAmount, Object repaymentStatus, Object category, Object collectionIds) {
 }

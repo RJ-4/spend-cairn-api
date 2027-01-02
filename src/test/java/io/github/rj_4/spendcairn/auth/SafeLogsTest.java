@@ -592,6 +592,61 @@ class SafeLogsTest {
     }
 
     /**
+     * Neither a collection's name nor its ID is logged, whether it is added, refused, read, renamed or
+     * deleted, by its owner or by another user (SEC-6, COL-1).
+     *
+     * @param output what the application wrote
+     * @throws Exception if a request fails
+     */
+    @Test
+    void sec6Col1NothingAboutACollectionIsLogged(CapturedOutput output) throws Exception {
+        String authorization = acceptedUser();
+        String other = acceptedUser();
+        String id = UUID.randomUUID().toString();
+        secret(id);
+        String collections = "/api/v1/collections";
+        String added = "{\"id\": \"" + id + "\", \"name\": \"" + plant("Collection") + "\"}";
+
+        assertStatus(201, LocalHttp.post(port, collections, added, authorization));
+        assertStatus(200, LocalHttp.post(port, collections, added, authorization));
+        assertStatus(409, LocalHttp.post(port, collections, added, other));
+        assertStatus(409, LocalHttp.post(port, collections,
+                added.replace(id, UUID.randomUUID().toString()), authorization));
+        assertStatus(400, LocalHttp.post(port, collections, "{\"id\": \"" + plant("CollectionId")
+                + "\", \"name\": \"" + plant("NulName") + "\\u0000\"}", authorization));
+        assertStatus(400, LocalHttp.post(port, collections, "{\"name\": \"" + plant("BadCollection"), authorization));
+        String address = collections + "/" + id;
+        assertStatus(200, LocalHttp.get(port, address, authorization));
+        assertStatus(404, LocalHttp.get(port, address, other));
+        assertStatus(200, LocalHttp.patch(port, address, "{\"name\": \"" + plant("Renamed") + "\"}", authorization));
+        assertStatus(404, LocalHttp.patch(port, address, "{\"name\": \"" + plant("OthersName") + "\"}", other));
+        assertStatus(404, LocalHttp.get(port, collections + "/" + plant("AskedId"), authorization));
+        String expenseId = UUID.randomUUID().toString();
+        secret(expenseId);
+        assertStatus(201, LocalHttp.post(port, EXPENSES, objectMapper.writeValueAsString(Map.of("id", expenseId,
+                "date", "1933-02-01", "description", plant("Grouped"), "paymentMode", "UPI", "billAmount", "5",
+                "collectionIds", List.of(id))), authorization));
+        String membership = address + "/expenses/" + expenseId;
+        assertStatus(200, LocalHttp.send(port, "PUT", membership, authorization));
+        assertStatus(200, LocalHttp.send(port, "DELETE", membership, authorization));
+        assertStatus(404, LocalHttp.send(port, "PUT", membership, other));
+        assertStatus(200, LocalHttp.get(port, EXPENSES + "?period=ALL_TIME&collection=" + id, authorization));
+        assertStatus(404, LocalHttp.get(port, EXPENSES + "?collection=" + plant("Filter"), authorization));
+        assertStatus(400, LocalHttp.patch(port, EXPENSES + "/" + expenseId,
+                "{\"version\": 0, \"collectionIds\": [\"" + plant("BadId") + "\"]}", authorization));
+        assertStatus(200, LocalHttp.get(port, "/api/v1/collections?search=" + plant("Sought"), authorization));
+        assertStatus(400, LocalHttp.get(port, "/api/v1/collections?sort=" + plant("Order"), authorization));
+        assertStatus(204, LocalHttp.send(port, "DELETE", address, authorization));
+
+        assertNothingPlanted(output);
+        assertThat(output.getAll())
+                .contains("method=POST route=/api/v1/collections status=201")
+                .contains("method=PATCH route=/api/v1/collections/{id} status=200")
+                .contains("method=DELETE route=/api/v1/collections/{id} status=204")
+                .contains("method=PUT route=/api/v1/collections/{id}/expenses/{expenseId} status=200");
+    }
+
+    /**
      * Checks database errors whose messages quote data: a stored name, a value of the statement and
      * the stored description of an expense. The log still names the exceptions, the database's code and the
      * place in our code.

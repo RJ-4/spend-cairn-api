@@ -60,6 +60,6 @@ class ExpenseRequestReaderTest {
      */
     private static ExpenseAddRequest request(LocalDate date) {
         return new ExpenseAddRequest(UUID.randomUUID().toString(), date.toString(), "Test expense", null, "UPI", "500",
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

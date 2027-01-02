@@ -1,6 +1,9 @@
 package io.github.rj_4.spendcairn.reporting.repository;
 
 import io.github.rj_4.spendcairn.reporting.model.CategoryTotals;
+import io.github.rj_4.spendcairn.reporting.model.CollectionAmounts;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCategoryTotals;
+import io.github.rj_4.spendcairn.reporting.model.CollectionCount;
 import io.github.rj_4.spendcairn.reporting.model.DateRange;
 import io.github.rj_4.spendcairn.reporting.model.DayAmounts;
 import io.github.rj_4.spendcairn.reporting.model.DayTotal;
@@ -9,7 +12,9 @@ import io.github.rj_4.spendcairn.reporting.model.Totals;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -63,11 +68,39 @@ public class ReportingRepository {
 
     private static final String OF_CATEGORIES = " AND category IN (:categories)";
 
+    private static final String OF_COLLECTION = " AND id IN (SELECT expense_id FROM collection_expense"
+            + " WHERE user_id = :userId AND collection_id = :collectionId)";
+
+    private static final String COLLECTION_COUNT = "SELECT count(*), coalesce(sum(my_expense_amount), 0)"
+            + " FROM expense WHERE user_id = :userId" + OF_COLLECTION;
+
     private static final String OF_DATES_BY_DAY = """
              AND expense_date IN (:dates)
             GROUP BY expense_date
             ORDER BY expense_date DESC
             """;
+
+    private static final String OF_ALL_COLLECTIONS = """
+            SELECT m.collection_id, count(*), min(e.expense_date), max(e.expense_date), sum(e.my_expense_amount),
+                   count(*) FILTER (WHERE e.expense_date BETWEEN :from AND :to),
+                   coalesce(sum(e.my_expense_amount) FILTER (WHERE e.expense_date BETWEEN :from AND :to), 0)
+            FROM collection_expense m JOIN expense e ON e.id = m.expense_id
+            WHERE m.user_id = :userId AND e.user_id = :userId
+            GROUP BY m.collection_id
+            """;
+
+    private static final String COLLECTION_YEARS = """
+            SELECT DISTINCT CAST(extract(YEAR FROM e.expense_date) AS integer)
+            FROM collection_expense m JOIN expense e ON e.id = m.expense_id
+            WHERE m.user_id = :userId AND e.user_id = :userId
+            ORDER BY 1 DESC
+            """;
+
+    private static final String COLLECTION_CATEGORIES = """
+            SELECT category, count(*), min(expense_date), max(expense_date), sum(my_expense_amount),
+                   sum(paid_amount), sum(pending_back_amount)
+            FROM expense
+            WHERE user_id = :userId""" + OF_COLLECTION + " GROUP BY category";
 
     private final JdbcClient jdbcClient;
 
@@ -89,14 +122,82 @@ public class ReportingRepository {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to count, or none for all of them
      * @param search     the words that their descriptions must hold
+     * @param collectionId the collection whose expenses alone match, or null for all
      * @return the totals, each 0 if nothing matches
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
-    public Totals totals(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search) {
-        return matching(TOTALS, "", userId, range, categories, search)
+    public Totals totals(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search,
+            UUID collectionId) {
+        return matching(TOTALS, "", userId, range, categories, search, collectionId)
                 .query((row, number) -> new Totals(row.getBigDecimal(1), row.getBigDecimal(2),
                         row.getBigDecimal(3)))
                 .single();
+    }
+
+    /**
+     * Counts and adds up the expenses of a collection of a user.
+     *
+     * @param userId       the user
+     * @param collectionId the collection
+     * @return the number and the sum of my expense, 0 without expenses
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public CollectionCount collectionCount(UUID userId, UUID collectionId) {
+        return jdbcClient.sql(COLLECTION_COUNT)
+                .param("userId", userId)
+                .param("collectionId", collectionId)
+                .query((row, number) -> new CollectionCount(row.getLong(1), row.getBigDecimal(2)))
+                .single();
+    }
+
+    /**
+     * Adds up every collection of a user that has an expense, of all dates and of a period.
+     *
+     * @param userId the user
+     * @param range  the period
+     * @return the amounts by the ID of the collection
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public Map<UUID, CollectionAmounts> collectionAmounts(UUID userId, DateRange range) {
+        return jdbcClient.sql(OF_ALL_COLLECTIONS)
+                .param("userId", userId)
+                .param("from", range.from())
+                .param("to", range.to())
+                .query((row, number) -> Map.entry(row.getObject(1, UUID.class),
+                        new CollectionAmounts(row.getLong(2), row.getObject(3, LocalDate.class),
+                                row.getObject(4, LocalDate.class), row.getBigDecimal(5), row.getLong(6),
+                                row.getBigDecimal(7))))
+                .list().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /**
+     * Reads the years that have an expense in any collection of a user.
+     *
+     * @param userId the user
+     * @return the years, newest first
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public List<Integer> collectionYears(UUID userId) {
+        return jdbcClient.sql(COLLECTION_YEARS).param("userId", userId).query(Integer.class).list();
+    }
+
+    /**
+     * Adds up the expenses of one collection of a user, by category.
+     *
+     * @param userId       the user
+     * @param collectionId the collection
+     * @return one entry for each category with an expense in it, in no order
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    public List<CollectionCategoryTotals> collectionCategories(UUID userId, UUID collectionId) {
+        return jdbcClient.sql(COLLECTION_CATEGORIES)
+                .param("userId", userId)
+                .param("collectionId", collectionId)
+                .query((row, number) -> new CollectionCategoryTotals(row.getString(1), row.getLong(2),
+                        row.getObject(3, LocalDate.class), row.getObject(4, LocalDate.class),
+                        new Totals(row.getBigDecimal(5), row.getBigDecimal(6), row.getBigDecimal(7))))
+                .list();
     }
 
     /**
@@ -120,7 +221,7 @@ public class ReportingRepository {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     public List<CategoryTotals> categoryTotals(UUID userId, DateRange range) {
-        return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of(), DescriptionSearch.NONE)
+        return matching(CATEGORY_TOTALS, BY_CATEGORY, userId, range, List.of(), DescriptionSearch.NONE, null)
                 .query((row, number) -> new CategoryTotals(row.getString(1),
                         new Totals(row.getBigDecimal(2), row.getBigDecimal(3), row.getBigDecimal(4))))
                 .list();
@@ -153,7 +254,7 @@ public class ReportingRepository {
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     public List<DayAmounts> dailyAmounts(UUID userId, DateRange range) {
-        return matching(DAILY_AMOUNTS, BY_DAY, userId, range, List.of(), DescriptionSearch.NONE)
+        return matching(DAILY_AMOUNTS, BY_DAY, userId, range, List.of(), DescriptionSearch.NONE, null)
                 .query((row, number) -> new DayAmounts(row.getObject(1, LocalDate.class), row.getBigDecimal(2),
                         row.getBigDecimal(3)))
                 .list();
@@ -167,16 +268,17 @@ public class ReportingRepository {
      * @param categories the codes of the categories to count, or none for all of them
      * @param search     the words that their descriptions must hold
      * @param dates      the days to add up
+     * @param collectionId the collection whose expenses alone match, or null for all
      * @return one total for each named day that has a matching expense, newest day first
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     public List<DayTotal> dayTotals(UUID userId, DateRange range, Collection<String> categories,
-            DescriptionSearch search, Collection<LocalDate> dates) {
+            DescriptionSearch search, UUID collectionId, Collection<LocalDate> dates) {
         // An empty list would give "IN ()", which is not SQL, and no day has a total.
         if (dates.isEmpty()) {
             return List.of();
         }
-        return matching(DAY_TOTALS, OF_DATES_BY_DAY, userId, range, categories, search)
+        return matching(DAY_TOTALS, OF_DATES_BY_DAY, userId, range, categories, search, collectionId)
                 .param("dates", dates)
                 .query((row, number) -> new DayTotal(row.getObject(1, LocalDate.class), row.getBigDecimal(2)))
                 .list();
@@ -191,19 +293,24 @@ public class ReportingRepository {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to count, or none for all of them
      * @param search     the words that their descriptions must hold
+     * @param collectionId the collection whose expenses alone match, or null for all
      * @return the query, with the parameters of the conditions filled in
      *
      * Throws no exceptions.
      */
     private JdbcClient.StatementSpec matching(String select, String rest, UUID userId, DateRange range,
-            Collection<String> categories, DescriptionSearch search) {
+            Collection<String> categories, DescriptionSearch search, UUID collectionId) {
         // An empty list would give "IN ()", which is not SQL, so without categories there is no condition.
         String ofCategories = categories.isEmpty() ? "" : OF_CATEGORIES;
-        JdbcClient.StatementSpec query = jdbcClient.sql(select + MATCHING + ofCategories + rest)
+        String ofCollection = collectionId == null ? "" : OF_COLLECTION;
+        JdbcClient.StatementSpec query = jdbcClient.sql(select + MATCHING + ofCategories + ofCollection + rest)
                 .param("userId", userId)
                 .param("from", range.from())
                 .param("to", range.to())
                 .param("patterns", search.patterns());
+        if (collectionId != null) {
+            query = query.param("collectionId", collectionId);
+        }
         return categories.isEmpty() ? query : query.param("categories", categories);
     }
 }

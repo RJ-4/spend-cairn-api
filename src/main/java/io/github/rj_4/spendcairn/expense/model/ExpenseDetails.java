@@ -1,10 +1,12 @@
 package io.github.rj_4.spendcairn.expense.model;
 
+import io.github.rj_4.spendcairn.collection.model.NamedCollection;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.enums.RepaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -23,8 +25,9 @@ import java.util.UUID;
  * @param pendingBackAmount  the amount still to come back, as the database worked it out (MON-6)
  * @param category           the category
  * @param version            counts the edits, so that an outdated one can be refused
+ * @param collections         the collections that it is in, by name
  */
 public record ExpenseDetails(UUID id, LocalDate date, String description, String notes, PaymentMode paymentMode,
         BigDecimal billAmount, BigDecimal paidAmount, BigDecimal expectedBackAmount, RepaymentStatus repaymentStatus,
-        BigDecimal myExpenseAmount, BigDecimal pendingBackAmount, Category category, int version) {
+        BigDecimal myExpenseAmount, BigDecimal pendingBackAmount, Category category, int version, List<NamedCollection> collections) {
 }

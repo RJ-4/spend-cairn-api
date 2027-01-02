@@ -2,7 +2,7 @@
 
 The backend of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions and expenses, and keeps each user's expenses apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, list the expenses of a period with their totals, get the totals and categories of a period for the home screen, see the share of each category (the breakdown), see the spending of each day and month (the trend) and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
+**Status:** it starts, updates the database and reports its health. Its logs hold no personal data. The database has the tables for users, logins, sessions, expenses and collections, and keeps each user's data apart. A user can log in with Google, read their profile and change their display name, accept the privacy notice, log out and delete their account. Every other request needs a session, which ends after 30 days without use, and the accepted notice. A user can add, view, edit and delete an expense, add, rename and delete a collection of expenses, list the expenses of a period with their totals, get the totals and categories of a period for the home screen, see the share of each category (the breakdown), see the spending of each day and month (the trend) and compare a month with an earlier one. Every request to the API is checked: the app's version, a limit of 100 requests in a minute, the size of its body, whether the user is blocked and whether the current privacy notice is accepted.
 
 ## What it will do
 
@@ -160,11 +160,26 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 |---|---|
 | `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `ALL_TIME` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
+| `back` | How many weeks, months or years before the current one, 1 to 4 digits, with `WEEK`, `CURRENT_MONTH` (also when `period` is not sent) or `CURRENT_YEAR` only, as in the home summary. Above 0 the dates are the whole week, month or year. |
+| `collection` | The ID of one of your collections, for its expenses only. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `sort` | `NEWEST` (when not sent), `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW`. An amount is the user's own expense, and expenses of the same amount are newest first. |
 | `cursor` | The `nextCursor` of the previous answer, sent with the same `sort`, for the next 30. `nextCursor` is `null` when there are no more. |
 
 The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. It is empty for the two orders by amount. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
+
+A collection groups expenses, such as those of a trip. The app makes its ID, as for an expense:
+
+```powershell
+$collection = @{ id = [guid]::NewGuid().ToString(); name = "Mumbai trip" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/collections -Headers $headers -ContentType "application/json" -Body $collection
+```
+
+A name has 1 to 50 characters and is used once, ignoring capitals (409 `COLLECTION_NAME_USED`), and a user has at most 200 collections (409 `COLLECTION_LIMIT`). `GET`, `PATCH` with a new `name`, and `DELETE /api/v1/collections/{id}` read, rename and delete one. Deleting keeps its expenses.
+
+`GET /api/v1/collections` lists the collections, each with its `myExpenseAmount` and dates. It takes `period` (`ALL_TIME` when not sent, `CURRENT_YEAR` with `back`, or `CUSTOM` with `from` and `to`), `sort` (`NEWEST` when not sent, `OLDEST`, `AMOUNT_HIGH`, `AMOUNT_LOW`) and `search`, over the names. In all time the orders by date give one section for each year of the latest expense, with the empty collections first. `GET /api/v1/collections/{id}` also gives the totals and the own expense of each category.
+
+`PUT /api/v1/collections/{id}/expenses/{expenseId}` puts an expense in a collection and `DELETE` of the same address takes it out. Both answer with the collection's `expenseCount` and `myExpenseAmount`. Adding and editing an expense also take `collectionIds`, the collections that it is in afterwards, and every expense in an answer has `collections`.
 
 `GET /api/v1/reports/summary` gives what the home screen shows of a period:
 

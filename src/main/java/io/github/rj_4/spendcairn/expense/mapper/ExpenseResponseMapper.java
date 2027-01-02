@@ -1,6 +1,8 @@
 package io.github.rj_4.spendcairn.expense.mapper;
 
+import io.github.rj_4.spendcairn.collection.model.NamedCollection;
 import io.github.rj_4.spendcairn.common.AmountText;
+import io.github.rj_4.spendcairn.expense.dto.response.ExpenseCollectionResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.DayTotalResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseListResponse;
 import io.github.rj_4.spendcairn.expense.dto.response.ExpenseResponse;
@@ -28,6 +30,16 @@ public interface ExpenseResponseMapper {
      * @throws ArithmeticException if an amount has more than 2 decimals, which the database refuses
      */
     ExpenseResponse response(ExpenseDetails expense);
+
+    /**
+     * Copies a collection that an expense is in.
+     *
+     * @param collection the collection
+     * @return its ID and name
+     *
+     * Throws no exceptions.
+     */
+    ExpenseCollectionResponse collection(NamedCollection collection);
 
     /**
      * Turns the totals into their part of an answer.

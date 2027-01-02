@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.expense.service;
 
 import io.github.rj_4.spendcairn.common.ApiException;
 import io.github.rj_4.spendcairn.common.ClockConfig;
+import io.github.rj_4.spendcairn.common.IdText;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseAddRequest;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseEditRequest;
 import io.github.rj_4.spendcairn.expense.enums.Category;
@@ -16,8 +17,10 @@ import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -37,16 +40,15 @@ class ExpenseRequestReader {
     private static final int LONGEST_DESCRIPTION = 200;
     private static final int LONGEST_NOTES = 1000;
 
-    /** Only the usual form. {@code UUID.fromString} alone also takes shorter groups. */
-    private static final Pattern UUID_FORM =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-
     private static final Pattern DATE_FORM = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
     /** Digits with at most 2 decimals: no sign, no exponent, no spaces. */
     private static final Pattern AMOUNT_FORM = Pattern.compile("[0-9]+(\\.[0-9]{1,2})?");
 
     private static final String REQUIRED = "Required.";
+
+    /** The most collections of an expense: as many as a user can have (COL-1). */
+    private static final int MOST_COLLECTIONS = 200;
 
     private final Clock clock;
 
@@ -96,7 +98,8 @@ class ExpenseRequestReader {
                 sentOr(changes.paidAmount(), text(stored.paidAmount())),
                 sentOr(changes.expectedBackAmount(), text(stored.expectedBackAmount())),
                 changes.repaymentStatus(),
-                changes.category());
+                changes.category(),
+                changes.collectionIds());
         return read(after, stored.repaymentStatus() == null ? RepaymentStatus.PENDING : stored.repaymentStatus());
     }
 
@@ -115,20 +118,6 @@ class ExpenseRequestReader {
             return new BigInteger(value.toString());
         }
         throw invalid(Map.of("version", value == null ? REQUIRED : "Must be a whole number."));
-    }
-
-    /**
-     * Reads an ID written in the usual 36-character form.
-     *
-     * @param value what was sent, or null
-     * @return the ID, or nothing if the value is not text of that form
-     *
-     * Throws no exceptions.
-     */
-    static Optional<UUID> uuid(Object value) {
-        return value instanceof String text && UUID_FORM.matcher(text).matches()
-                ? Optional.of(UUID.fromString(text))
-                : Optional.empty();
     }
 
     /**
@@ -160,12 +149,13 @@ class ExpenseRequestReader {
         RepaymentStatus repaymentStatus =
                 repaymentStatus(request.repaymentStatus(), expectedBackAmount, statusIfNone, errors);
         Category category = category(request.category(), errors);
+        Set<UUID> collectionIds = collectionIds(request.collectionIds(), errors);
 
         if (!errors.isEmpty()) {
             throw invalid(errors);
         }
         return new NewExpense(id, date, description, notes, paymentMode, billAmount, paidAmount, expectedBackAmount,
-                repaymentStatus, category);
+                repaymentStatus, category, collectionIds);
     }
 
     /**
@@ -175,7 +165,7 @@ class ExpenseRequestReader {
      * @return the refusal
      * @throws NullPointerException if {@code errors} is null or holds a null
      */
-    private static ApiException invalid(Map<String, String> errors) {
+    static ApiException invalid(Map<String, String> errors) {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EXPENSE", "The expense is not valid.",
                 Map.of("errors", errors));
     }
@@ -218,7 +208,7 @@ class ExpenseRequestReader {
             errors.put("id", REQUIRED);
             return null;
         }
-        return uuid(value).orElseGet(() -> {
+        return IdText.uuid(value).orElseGet(() -> {
             errors.put("id", "Must be a UUID.");
             return null;
         });
@@ -481,6 +471,31 @@ class ExpenseRequestReader {
             }
         }
         errors.put(field, unknown);
+        return null;
+    }
+
+    /**
+     * Reads the collections of an expense: an array of at most 200 IDs. An ID that is sent twice counts
+     * once. Whether they are the user's is checked in the database.
+     *
+     * @param value  what was sent, or null
+     * @param errors gets a message under {@code collectionIds} if the value is refused
+     * @return the IDs, or null if none were sent or the value is refused
+     *
+     * Throws no exceptions.
+     */
+    private static Set<UUID> collectionIds(Object value, Map<String, String> errors) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof List<?> list && list.size() <= MOST_COLLECTIONS) {
+            Set<UUID> ids = new LinkedHashSet<>();
+            list.forEach(each -> IdText.uuid(each).ifPresent(ids::add));
+            if (list.stream().allMatch(each -> IdText.uuid(each).isPresent())) {
+                return ids;
+            }
+        }
+        errors.put("collectionIds", "Must be a list of at most " + MOST_COLLECTIONS + " of your collections.");
         return null;
     }
 }
