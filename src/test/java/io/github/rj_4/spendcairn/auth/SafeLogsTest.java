@@ -398,8 +398,17 @@ class SafeLogsTest {
         String cursor = objectMapper.readTree(first.body()).get("nextCursor").asString();
         secret(cursor);
         assertStatus(200, LocalHttp.get(port, period + "&cursor=" + cursor, authorization));
+        // The cursor of an order by amount also holds an amount.
+        HttpResponse<String> byAmount = LocalHttp.get(port, period + "&sort=AMOUNT_HIGH", authorization);
+        assertStatus(200, byAmount);
+        String amountCursor = objectMapper.readTree(byAmount.body()).get("nextCursor").asString();
+        secret(amountCursor);
+        assertStatus(200,
+                LocalHttp.get(port, period + "&sort=AMOUNT_HIGH&cursor=" + amountCursor, authorization));
+        assertStatus(400, LocalHttp.get(port, period + "&cursor=" + amountCursor, authorization));
 
-        for (String query : List.of("period=" + plant("Period"), "period=CUSTOM&from=" + plant("From") + "&to="
+        for (String query : List.of("period=" + plant("Period"), "sort=" + plant("Sort"),
+                "period=CUSTOM&from=" + plant("From") + "&to="
                 + plant("To"), "from=" + plant("FromAlone"), "category=" + plant("Category"),
                 "cursor=" + plant("Cursor"), "period=WEEK&period=" + plant("Repeated"),
                 plant("ParameterName") + "=" + plant("ParameterValue") + "&period=" + plant("Beside"))) {

@@ -67,6 +67,6 @@ class ExpenseListRequestResolver implements HandlerMethodArgumentResolver, WebMv
         return new ExpenseListRequest(QueryParameters.single(request, "period"),
                 QueryParameters.single(request, "from"), QueryParameters.single(request, "to"),
                 category == null ? null : List.of(category), search == null ? null : List.of(search),
-                QueryParameters.single(request, "cursor"));
+                QueryParameters.single(request, "sort"), QueryParameters.single(request, "cursor"));
     }
 }

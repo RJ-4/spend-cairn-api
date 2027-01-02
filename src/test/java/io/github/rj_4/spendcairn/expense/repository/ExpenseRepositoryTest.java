@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.rj_4.spendcairn.TestData;
 import io.github.rj_4.spendcairn.common.UserTransaction;
+import io.github.rj_4.spendcairn.expense.entity.Expense;
 import io.github.rj_4.spendcairn.expense.enums.Category;
 import io.github.rj_4.spendcairn.expense.enums.CategorySource;
+import io.github.rj_4.spendcairn.expense.enums.ExpenseSort;
 import io.github.rj_4.spendcairn.expense.enums.PaymentMode;
 import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.NewExpense;
@@ -67,11 +69,11 @@ class ExpenseRepositoryTest {
         userTransaction.execute(owner, () -> {
             assertThat(expenseRepository.findByIdAndUserId(id, other)).as("find").isEmpty();
             DateRange year = new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
-            assertThat(expenseRepository.findPage(other, year, List.of("OTHER"), DescriptionSearch.NONE,
-                    ExpenseCursor.before(year), Limit.of(10))).as("list").isEmpty();
             // The owner's is found, so the other user's result is not empty for another reason.
-            assertThat(expenseRepository.findPage(owner, year, List.of("OTHER"), DescriptionSearch.NONE,
-                    ExpenseCursor.before(year), Limit.of(10))).as("own list").hasSize(1);
+            for (ExpenseSort sort : ExpenseSort.values()) {
+                assertThat(page(sort, other, year)).as("list %s", sort).isEmpty();
+                assertThat(page(sort, owner, year)).as("own list %s", sort).hasSize(1);
+            }
             NewExpense changed = new NewExpense(id, LocalDate.of(2026, 1, 1), "Changed", null, PaymentMode.CASH,
                     BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, null, null);
             assertThat(expenseRepository.updateIfVersion(other, 0, changed)).as("edit").isZero();
@@ -82,6 +84,30 @@ class ExpenseRepositoryTest {
         });
 
         assertThat(row(owner, id)).isEqualTo(row);
+    }
+
+    /**
+     * Reads the first page of an order with its query.
+     *
+     * @param sort   the order
+     * @param userId the user that the query names
+     * @param range  the period
+     * @return the expenses of the category {@code OTHER}
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private List<Expense> page(ExpenseSort sort, UUID userId, DateRange range) {
+        List<String> categories = List.of("OTHER");
+        ExpenseCursor before = ExpenseCursor.before(sort, range);
+        Limit limit = Limit.of(10);
+        return switch (sort) {
+            case NEWEST -> expenseRepository.findPage(userId, range, categories, DescriptionSearch.NONE, before, limit);
+            case OLDEST -> expenseRepository.findPageOldestFirst(userId, range, categories, DescriptionSearch.NONE,
+                    before, limit);
+            case AMOUNT_HIGH -> expenseRepository.findPageHighestFirst(userId, range, categories,
+                    DescriptionSearch.NONE, before, limit);
+            case AMOUNT_LOW -> expenseRepository.findPageLowestFirst(userId, range, categories,
+                    DescriptionSearch.NONE, before, limit);
+        };
     }
 
     /**

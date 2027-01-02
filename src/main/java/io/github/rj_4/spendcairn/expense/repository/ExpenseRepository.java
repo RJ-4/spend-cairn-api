@@ -26,6 +26,23 @@ import org.springframework.data.repository.Repository;
  */
 public interface ExpenseRepository extends Repository<Expense, UUID> {
 
+    /** What every page of the list starts with: the user's expenses that match. */
+    String MATCHING = """
+            SELECT * FROM expense
+            WHERE user_id = :userId AND expense_date BETWEEN :#{#range.from()} AND :#{#range.to()}
+                AND category IN (:categories) AND description ILIKE ALL (string_to_array(:#{#search.patterns()}, ' '))
+            """;
+
+    /**
+     * What follows a place among expenses in the order of newest first: an older date, or the same date and
+     * added earlier, or also added at the same time and with a lower ID.
+     */
+    String AFTER_IN_NEWEST_FIRST = """
+            (expense_date < :#{#after.date()}
+                OR (expense_date = :#{#after.date()} AND (created_at < :#{#after.createdAt()}
+                    OR (created_at = :#{#after.createdAt()} AND id < :#{#after.id()}))))
+            """;
+
     /**
      * Finds one expense of a user.
      *
@@ -37,8 +54,8 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
     Optional<Expense> findByIdAndUserId(UUID id, UUID userId);
 
     /**
-     * Finds the expenses of a user that follow one place in the list (LIST-2, LIST-4). The list has the
-     * newest expense date first, then the one added last, then the higher ID, so that no two expenses
+     * Finds the expenses of a user that follow one place in the list, newest first (LIST-2, LIST-4). The
+     * order has the newest expense date first, then the one added last, then the higher ID, so that no two expenses
      * share a place. The place is given by those three values and not by a count, so that an expense
      * added or deleted meanwhile moves no other one between pages.
      *
@@ -46,26 +63,89 @@ public interface ExpenseRepository extends Repository<Expense, UUID> {
      * @param range      the first and last expense date, both included
      * @param categories the codes of the categories to take, at least one
      * @param search     the words that the description must hold (LIST-6)
-     * @param after      the place
+     * @param after      the place, of an order by date
      * @param limit      the most expenses to give
-     * @return the expenses after that place, in the order of the list, without the one at the place
+     * @return the expenses after that place, newest first, without the one at the place
      * @throws org.springframework.dao.DataAccessException if the database cannot be read
      */
     // "expenseDate <= the date of the place" follows from the condition on the place and changes no
     // result. It lets the index start at the page, so that a late page is not read past the earlier ones.
     // Native SQL, because JPQL cannot match one column against a list of patterns.
-    @Query(value = """
-            SELECT * FROM expense
-            WHERE user_id = :userId AND expense_date BETWEEN :#{#range.from()} AND :#{#range.to()}
-                AND category IN (:categories) AND description ILIKE ALL (string_to_array(:#{#search.patterns()}, ' '))
+    @Query(value = MATCHING + """
                 AND expense_date <= :#{#after.date()}
-                AND (expense_date < :#{#after.date()}
-                    OR (expense_date = :#{#after.date()} AND (created_at < :#{#after.createdAt()}
-                        OR (created_at = :#{#after.createdAt()} AND id < :#{#after.id()}))))
+                AND""" + " " + AFTER_IN_NEWEST_FIRST + """
             ORDER BY expense_date DESC, created_at DESC, id DESC
             """, nativeQuery = true)
     List<Expense> findPage(UUID userId, DateRange range, Collection<String> categories, DescriptionSearch search,
             ExpenseCursor after, Limit limit);
+
+    /**
+     * Finds the expenses of a user that follow one place in the list, oldest first (LIST-7): the exact
+     * reverse of {@link #findPage}.
+     *
+     * @param userId     the user of the session
+     * @param range      the first and last expense date, both included
+     * @param categories the codes of the categories to take, at least one
+     * @param search     the words that the description must hold (LIST-6)
+     * @param after      the place, of an order by date
+     * @param limit      the most expenses to give
+     * @return the expenses after that place, oldest first, without the one at the place
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    // "expenseDate >= the date of the place" changes no result and lets the index start at the page.
+    @Query(value = MATCHING + """
+                AND expense_date >= :#{#after.date()}
+                AND (expense_date > :#{#after.date()}
+                    OR (expense_date = :#{#after.date()} AND (created_at > :#{#after.createdAt()}
+                        OR (created_at = :#{#after.createdAt()} AND id > :#{#after.id()}))))
+            ORDER BY expense_date ASC, created_at ASC, id ASC
+            """, nativeQuery = true)
+    List<Expense> findPageOldestFirst(UUID userId, DateRange range, Collection<String> categories,
+            DescriptionSearch search, ExpenseCursor after, Limit limit);
+
+    /**
+     * Finds the expenses of a user that follow one place in the list, highest own expense first (LIST-7).
+     * Expenses of one amount are newest first, as in {@link #findPage}.
+     *
+     * @param userId     the user of the session
+     * @param range      the first and last expense date, both included
+     * @param categories the codes of the categories to take, at least one
+     * @param search     the words that the description must hold (LIST-6)
+     * @param after      the place, of an order by amount
+     * @param limit      the most expenses to give
+     * @return the expenses after that place, highest amount first, without the one at the place
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    @Query(value = MATCHING + """
+                AND (my_expense_amount < :#{#after.amount()}
+                    OR (my_expense_amount = :#{#after.amount()} AND""" + " " + AFTER_IN_NEWEST_FIRST + """
+                ))
+            ORDER BY my_expense_amount DESC, expense_date DESC, created_at DESC, id DESC
+            """, nativeQuery = true)
+    List<Expense> findPageHighestFirst(UUID userId, DateRange range, Collection<String> categories,
+            DescriptionSearch search, ExpenseCursor after, Limit limit);
+
+    /**
+     * Finds the expenses of a user that follow one place in the list, lowest own expense first (LIST-7).
+     * Expenses of one amount are newest first, as in {@link #findPage}.
+     *
+     * @param userId     the user of the session
+     * @param range      the first and last expense date, both included
+     * @param categories the codes of the categories to take, at least one
+     * @param search     the words that the description must hold (LIST-6)
+     * @param after      the place, of an order by amount
+     * @param limit      the most expenses to give
+     * @return the expenses after that place, lowest amount first, without the one at the place
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    @Query(value = MATCHING + """
+                AND (my_expense_amount > :#{#after.amount()}
+                    OR (my_expense_amount = :#{#after.amount()} AND""" + " " + AFTER_IN_NEWEST_FIRST + """
+                ))
+            ORDER BY my_expense_amount ASC, expense_date DESC, created_at DESC, id DESC
+            """, nativeQuery = true)
+    List<Expense> findPageLowestFirst(UUID userId, DateRange range, Collection<String> categories,
+            DescriptionSearch search, ExpenseCursor after, Limit limit);
 
     /**
      * Adds an expense, unless one with this ID exists, of this user or of another. If a request that

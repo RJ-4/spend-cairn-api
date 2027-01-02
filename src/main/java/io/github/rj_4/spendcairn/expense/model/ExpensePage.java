@@ -13,7 +13,7 @@ import java.util.List;
  * @param totals     the totals of all matching expenses, not only of this page (LIST-3)
  * @param expenses   the expenses of this page, in the order of the list
  * @param days       one total for each expense date of this page, newest first, of all matching expenses
- *                   of that date (LIST-5)
+ *                   of that date (LIST-5). Empty in an order by amount (LIST-7).
  * @param nextCursor where the next page starts, or null if there is nothing more
  */
 public record ExpensePage(LocalDate from, LocalDate to, Totals totals, List<ExpenseDetails> expenses,

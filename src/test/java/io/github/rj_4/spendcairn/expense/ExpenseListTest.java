@@ -32,8 +32,8 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The list of expenses through the API: periods, categories, search, totals, day totals and pages (LIST-2 to
- * LIST-6). Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
+ * The list of expenses through the API: periods, categories, search, totals, day totals, orders and pages (LIST-2
+ * to LIST-7). Today in India is 23 December 2026, unless a test moves the clock. Expenses are written straight to the
  * database, so that a test can say when each was added.
  */
 class ExpenseListTest extends ExpenseApiTestBase {
@@ -300,6 +300,177 @@ class ExpenseListTest extends ExpenseApiTestBase {
                 [{"date": "2026-12-05", "myExpenseAmount": "6800.85"},
                  {"date": "2026-12-04", "myExpenseAmount": "0.00"}]
                 """));
+    }
+
+    /**
+     * Every order shows each expense once, in the order, over pages that end within expenses of one amount, one
+     * date and one time. Without {@code sort} the order is the newest first. Amounts that are equal but stored
+     * with other decimal places are a tie.
+     *
+     * @param sort the order, or an empty string to send none
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "NEWEST", "OLDEST", "AMOUNT_HIGH", "AMOUNT_LOW"})
+    void list7EveryOrderPagesAcrossTiesWithoutSkippingOrRepeating(String sort) throws Exception {
+        List<String> amounts = List.of("0", "10", "10.00", "10.5", "10.50", "99999999.99", "100000000");
+        List<Row> rows = new ArrayList<>();
+        Map<UUID, BigDecimal> amountOf = new LinkedHashMap<>();
+        for (int number = 0; number < 95; number++) {
+            // Few dates and times, so that many share an amount, a date and the time they were added.
+            String date = "2026-12-" + (10 + number % 3);
+            Instant added = ADDED.plusNanos(1000L * (number % 5));
+            // Most have one of two amounts, so that a tie of an amount is longer than a page.
+            String amount = amounts.get(number < 70 ? 1 + number % 2 : number % amounts.size());
+            UUID id = insert(userId, date, "OTHER", "100000000", amount, "0", null, added);
+            rows.add(new Row(LocalDate.parse(date), added, id));
+            amountOf.put(id, new BigDecimal(amount));
+        }
+        Comparator<Row> newestFirst = Comparator.comparing(Row::date).thenComparing(Row::added)
+                .thenComparing(row -> row.id().toString()).reversed();
+        Comparator<Row> byAmount = Comparator.comparing(row -> amountOf.get(row.id()));
+        rows.sort(switch (sort) {
+            case "OLDEST" -> newestFirst.reversed();
+            case "AMOUNT_HIGH" -> byAmount.reversed().thenComparing(newestFirst);
+            case "AMOUNT_LOW" -> byAmount.thenComparing(newestFirst);
+            default -> newestFirst;
+        });
+        String query = DECEMBER + (sort.isEmpty() ? "" : "&sort=" + sort);
+
+        List<UUID> shown = new ArrayList<>();
+        List<Integer> sizes = new ArrayList<>();
+        String cursor = "";
+        while (cursor != null) {
+            JsonNode page = list(query + cursor);
+            shown.addAll(ids(page));
+            sizes.add(ids(page).size());
+            cursor = page.get("nextCursor").isNull() ? null : "&cursor=" + page.get("nextCursor").asString();
+        }
+
+        assertThat(sizes).containsExactly(30, 30, 30, 5);
+        assertThat(shown).containsExactlyElementsOf(rows.stream().map(Row::id).toList());
+    }
+
+    /**
+     * An order by amount goes by the user's own expense and not by the amount paid or the bill: a large shared
+     * cost of which little is the user's own comes below a smaller one that is all theirs.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list7AnAmountIsTheOwnExpense() throws Exception {
+        UUID shared = insert(userId, "2026-12-05", "DINING", "5000", "5000", "4900", "PENDING", ADDED);
+        UUID notComingBack = insert(userId, "2026-12-05", "DINING", "900", "900", "800", "NOT_COMING_BACK", ADDED);
+        UUID own = insert(userId, "2026-12-05", "OTHER", "200", "200", "0", null, ADDED);
+        UUID free = insert(userId, "2026-12-06", "OTHER", "3000", "0", "0", null, ADDED);
+
+        assertThat(ids(list(DECEMBER + "&sort=AMOUNT_HIGH"))).containsExactly(notComingBack, own, shared, free);
+        assertThat(ids(list(DECEMBER + "&sort=AMOUNT_LOW"))).containsExactly(free, shared, own, notComingBack);
+    }
+
+    /**
+     * The totals are the same in every order. The days of an order by date are those of its page, and an order
+     * by amount has none. The categories, the search and the period work in every order.
+     *
+     * @throws Exception if a request fails
+     */
+    @Test
+    void list7TotalsStayAndOnlyDateOrdersHaveDays() throws Exception {
+        UUID older = insert("2026-12-01", "DINING", ADDED);
+        UUID newer = insert("2026-12-02", "DINING", ADDED);
+        insert("2026-12-02", "HEALTH", ADDED);
+        insert("2026-11-30", "DINING", ADDED);
+        String query = DECEMBER + "&category=DINING&search=test";
+        JsonNode newest = list(query);
+
+        JsonNode oldest = list(query + "&sort=OLDEST");
+        assertThat(ids(oldest)).containsExactly(older, newer);
+        assertThat(totals(oldest)).isEqualTo(totals(newest));
+        assertThat(days(oldest)).isEqualTo(days(newest)).containsExactly("2026-12-02 100.00", "2026-12-01 100.00");
+        for (String sort : List.of("AMOUNT_HIGH", "AMOUNT_LOW")) {
+            JsonNode byAmount = list(query + "&sort=" + sort);
+
+            assertThat(ids(byAmount)).containsExactly(newer, older);
+            assertThat(totals(byAmount)).containsExactly("200.00", "200.00", "0.00");
+            assertThat(byAmount.get("days")).isEqualTo(objectMapper.readTree("[]"));
+            assertThat(byAmount.get("nextCursor").isNull()).isTrue();
+        }
+    }
+
+    /**
+     * A cursor of an order by date is refused in an order by amount, and the other way round. Orders of the
+     * same kind take each other's, as the place names the same values.
+     *
+     * @param from   the order that gave the cursor
+     * @param to     the order that it is sent with
+     * @param status what the answer is
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "NEWEST, AMOUNT_HIGH, 400",
+        "NEWEST, AMOUNT_LOW, 400",
+        "OLDEST, AMOUNT_HIGH, 400",
+        "OLDEST, AMOUNT_LOW, 400",
+        "AMOUNT_HIGH, NEWEST, 400",
+        "AMOUNT_HIGH, OLDEST, 400",
+        "AMOUNT_LOW, NEWEST, 400",
+        "AMOUNT_LOW, OLDEST, 400",
+        "NEWEST, OLDEST, 200",
+        "AMOUNT_HIGH, AMOUNT_LOW, 200"
+    })
+    void list7ACursorOfTheOtherKindOfOrderIsRefused(String from, String to, int status) throws Exception {
+        for (int number = 0; number < 31; number++) {
+            insert("2026-12-10", "OTHER", ADDED);
+        }
+        String cursor = list(DECEMBER + "&sort=" + from).get("nextCursor").asString();
+
+        JsonNode answer = body(status,
+                LocalHttp.get(port, EXPENSES + DECEMBER + "&sort=" + to + "&cursor=" + cursor, authorization));
+
+        if (status == 400) {
+            assertThat(answer.get("code").asString()).isEqualTo("INVALID_REQUEST");
+        }
+    }
+
+    /**
+     * An amount in a changed cursor that is not an exact decimal of the stored range is refused. Nothing gives
+     * a server error.
+     *
+     * @param status what the answer is
+     * @param amount the amount in the text that the cursor encodes
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "400, -1", "400, 1.234", "400, 1e5", "400, 1234567890", "400, ''", "400, NaN", "400, 1.",
+        "200, 0", "200, 999999999.99"
+    })
+    void list7ATamperedAmountGivesNoServerError(int status, String amount) throws Exception {
+        insert("2026-12-10", "OTHER", ADDED);
+        String cursor = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                (amount + "|2026-12-10|1000|00000000-0000-0000-0000-000000000000")
+                        .getBytes(StandardCharsets.UTF_8));
+
+        body(status, LocalHttp.get(port, EXPENSES + "?sort=AMOUNT_HIGH&cursor=" + cursor, authorization));
+    }
+
+    /**
+     * An order that is not one of the four codes, or is sent twice, is refused with a fixed text.
+     *
+     * @param query the parameters
+     * @throws Exception if a request fails
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "sort=", "sort", "sort=sentvalue", "sort=newest", "sort=%00", "sort=NEWEST,OLDEST",
+        "sort=NEWEST&sort=NEWEST", "sort=OLDEST&sort=AMOUNT_LOW"
+    })
+    void list7ABadOrderIsRefused(String query) throws Exception {
+        JsonNode refusal = body(400, LocalHttp.get(port, EXPENSES + "?" + query, authorization));
+
+        assertThat(refusal.get("code").asString()).isEqualTo("INVALID_REQUEST");
+        assertThat(refusal.get("detail").asString()).doesNotContain("sentvalue", "OLDEST");
     }
 
     /**

@@ -149,7 +149,7 @@ The edit answers with the expense at version 1. The same edit again answers 409 
 Invoke-RestMethod -Method Delete -Uri http://localhost:8080/api/v1/me -Headers $headers
 ```
 
-`GET /api/v1/expenses` lists the expenses of a period, newest first, 30 at a time, with the totals of all that match and of each day:
+`GET /api/v1/expenses` lists the expenses of a period, newest first unless `sort` says otherwise, 30 at a time, with the totals of all that match and of each day:
 
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses" -Headers $headers
@@ -161,9 +161,10 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 | `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `ALL_TIME` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
-| `cursor` | The `nextCursor` of the previous answer, for the next 30. `nextCursor` is `null` when there are no more. |
+| `sort` | `NEWEST` (when not sent), `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW`. An amount is the user's own expense, and expenses of the same amount are newest first. |
+| `cursor` | The `nextCursor` of the previous answer, sent with the same `sort`, for the next 30. `nextCursor` is `null` when there are no more. |
 
-The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
+The answer has `from`, `to`, `totals` (`myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount`), `expenses`, `days` and `nextCursor`. `days` has a `date` and a `myExpenseAmount` for each date among the expenses of the page, newest first: the sum of all matching expenses of that date, also of those on other pages. It is empty for the two orders by amount. A parameter that breaks a rule answers 400 `INVALID_REQUEST`.
 
 `GET /api/v1/reports/summary` gives what the home screen shows of a period:
 
