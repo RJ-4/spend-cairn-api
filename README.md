@@ -160,6 +160,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/api/v1/expenses?period=CUSTOM&from
 |---|---|
 | `period` | `WEEK`, `CURRENT_MONTH` (when not sent), `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `ALL_TIME` or `CUSTOM` |
 | `from`, `to` | `yyyy-MM-dd`, both included. Both are needed with `CUSTOM`, and refused with any other period. |
+| `back` | How many weeks, months or years before the current one, 1 to 4 digits, with `WEEK`, `CURRENT_MONTH` (also when `period` is not sent) or `CURRENT_YEAR` only, as in the home summary. Above 0 the dates are the whole week, month or year. |
 | `category` | A category code, repeated for more than one. Without it, all categories. |
 | `sort` | `NEWEST` (when not sent), `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW`. An amount is the user's own expense, and expenses of the same amount are newest first. |
 | `cursor` | The `nextCursor` of the previous answer, sent with the same `sort`, for the next 30. `nextCursor` is `null` when there are no more. |
