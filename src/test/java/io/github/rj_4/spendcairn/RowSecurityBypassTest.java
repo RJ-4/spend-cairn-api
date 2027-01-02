@@ -139,8 +139,8 @@ class RowSecurityBypassTest {
     }
 
     /**
-     * Checks that the application's account can read and change the data of the four tables, and has
-     * no other right. TRUNCATE, for example, would ignore row security. The rights counted are all
+     * Checks that the application's account can read and change the data of the tables, but not change a
+     * membership of a collection, which is only added or removed, and has no other right. TRUNCATE, for example, would ignore row security. The rights counted are all
      * that the account can use, also those given to PUBLIC or through a role. The migration history is
      * not among the tables.
      *
@@ -149,10 +149,13 @@ class RowSecurityBypassTest {
     @Test
     void sec1ApplicationAccountHasOnlyDataRights() {
         List<String> expected = new ArrayList<>();
-        for (String table : List.of("app_user", "user_identity", "login_session", "expense")) {
+        for (String table : List.of("app_user", "user_identity", "login_session", "expense", "collection")) {
             for (String right : List.of("SELECT", "INSERT", "UPDATE", "DELETE")) {
                 expected.add(table + " " + right);
             }
+        }
+        for (String right : List.of("SELECT", "INSERT", "DELETE")) {
+            expected.add("collection_expense " + right);
         }
 
         // information_schema.role_table_grants would leave out grants to PUBLIC.
