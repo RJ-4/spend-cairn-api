@@ -22,9 +22,11 @@ import java.util.List;
  * @param search   optional: words that the description must hold, in any order, ignoring capitals (LIST-6).
  *                 Up to 200 characters, and blank means no search. It is every value that was sent, so that
  *                 the service can refuse a second one, which a comma could not show.
+ * @param sort     optional: the order, {@code NEWEST}, {@code OLDEST}, {@code AMOUNT_HIGH} or
+ *                 {@code AMOUNT_LOW} (LIST-7). If not sent, {@code NEWEST}.
  * @param cursor   optional: the {@code nextCursor} of the previous answer, as it was given. If not sent,
  *                 the first page.
  */
 public record ExpenseListRequest(String period, String from, String to, List<String> category,
-        List<String> search, String cursor) {
+        List<String> search, String sort, String cursor) {
 }

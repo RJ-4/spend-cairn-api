@@ -185,8 +185,13 @@ class OtherUsersDataTest {
         String ownersList = LocalHttp.get(port, period, ownerAuthorization).body();
         assertThat(ownersList).contains("\"totalPaidAmount\":\"15500.00\"");
         String cursor = new ObjectMapper().readTree(ownersList).get("nextCursor").asString();
+        String byAmount = period + "&sort=AMOUNT_HIGH";
+        String amountCursor = new ObjectMapper().readTree(LocalHttp.get(port, byAmount, ownerAuthorization).body())
+                .get("nextCursor").asString();
 
-        for (String path : List.of(period, period + "&category=OTHER", period + "&cursor=" + cursor)) {
+        for (String path : List.of(period, period + "&category=OTHER", period + "&cursor=" + cursor,
+                period + "&sort=OLDEST", byAmount, byAmount + "&cursor=" + amountCursor,
+                period + "&sort=AMOUNT_LOW")) {
             HttpResponse<String> list = LocalHttp.get(port, path, otherAuthorization);
 
             assertThat(list.statusCode()).as(path).isEqualTo(200);

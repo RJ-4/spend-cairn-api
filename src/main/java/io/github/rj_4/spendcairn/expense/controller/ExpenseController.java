@@ -50,8 +50,8 @@ class ExpenseController {
 
     /**
      * {@code GET /api/v1/expenses}: lists the expenses of the user of the session for a period and
-     * categories, with their totals (LIST-2, LIST-3, LIST-4). Parameters that it does not know are
-     * ignored.
+     * categories, in the order asked for, with their totals (LIST-2, LIST-3, LIST-4, LIST-7). Parameters that it
+     * does not know are ignored.
      *
      * @param userId  the user of the session
      * @param request the parameters of the address, as {@link ExpenseListRequestResolver} reads them

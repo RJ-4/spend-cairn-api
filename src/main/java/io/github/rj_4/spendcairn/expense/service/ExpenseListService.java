@@ -5,6 +5,7 @@ import io.github.rj_4.spendcairn.common.UserTransaction;
 import io.github.rj_4.spendcairn.expense.dto.request.ExpenseListRequest;
 import io.github.rj_4.spendcairn.expense.entity.Expense;
 import io.github.rj_4.spendcairn.expense.enums.Category;
+import io.github.rj_4.spendcairn.expense.enums.ExpenseSort;
 import io.github.rj_4.spendcairn.expense.mapper.ExpenseDetailsMapper;
 import io.github.rj_4.spendcairn.expense.model.ExpenseCursor;
 import io.github.rj_4.spendcairn.expense.model.ExpensePage;
@@ -24,7 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * The rules of the list of expenses (LIST-2 to LIST-6). The period comes from
+ * The rules of the list of expenses (LIST-2 to LIST-7). The period comes from
  * {@link PeriodResolver}, and the totals of the list and of its days from {@link ReportingService}: this
  * class adds up nothing.
  */
@@ -67,13 +68,14 @@ public class ExpenseListService {
     /**
      * Gives one page of a user's expenses of a period, in all categories or in any of the named ones
      * (LIST-2), and only those whose description matches the search (LIST-6), with the totals of all that
-     * match (LIST-3) and of each day that the page shows (LIST-5).
+     * match (LIST-3), in the order asked for (LIST-7). An order by date also gives the total of each day that
+     * the page shows (LIST-5).
      *
      * @param userId  the user of the session
      * @param request what the caller sent
-     * @return at most 30 expenses, newest expense date first (LIST-4)
-     * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, a category, the search or the
-     *                      cursor is refused. The text of the refusal repeats nothing.
+     * @return at most 30 expenses, newest expense date first (LIST-4) unless another order was asked for
+     * @throws ApiException 400 {@code INVALID_REQUEST} if the period, a date, a category, the search, the
+     *                      order or the cursor is refused. The text of the refusal repeats nothing.
      * @throws org.springframework.dao.DataAccessException          if the database cannot be read
      * @throws org.springframework.transaction.TransactionException if no transaction can be started or
      *                                                              committed
@@ -82,23 +84,69 @@ public class ExpenseListService {
         DateRange range = periodResolver.resolve(request.period(), request.from(), request.to());
         Set<Category> categories = categories(request.category());
         DescriptionSearch search = search(request.search());
+        ExpenseSort sort = sort(request.sort());
         ExpenseCursor after = request.cursor() == null
-                ? ExpenseCursor.before(range) : ExpenseCursor.read(request.cursor());
+                ? ExpenseCursor.before(sort, range) : ExpenseCursor.read(sort, request.cursor());
 
         // One more than a page, to tell whether anything follows it.
         List<String> codes = categories.stream().map(Category::name).toList();
         List<String> pageCodes = (categories.isEmpty() ? EnumSet.allOf(Category.class) : categories).stream()
                 .map(Category::name).toList();
-        List<Expense> found = userTransaction.execute(userId, () -> expenseRepository.findPage(userId,
-                range, pageCodes, search, after, Limit.of(PAGE_SIZE + 1)));
+        List<Expense> found = userTransaction.execute(userId,
+                () -> find(sort, userId, range, pageCodes, search, after));
         List<Expense> page = found.size() > PAGE_SIZE ? found.subList(0, PAGE_SIZE) : found;
-        String next = found.size() > PAGE_SIZE ? ExpenseCursor.of(page.getLast()).text() : null;
+        String next = found.size() > PAGE_SIZE ? ExpenseCursor.of(sort, page.getLast()).text() : null;
         Totals totals = reportingService.totals(userId, range, codes, search);
-        List<DayTotal> days = reportingService.dayTotals(userId, range, codes, search,
-                page.stream().map(Expense::getExpenseDate).distinct().toList());
+        // An order by amount mixes the dates, so it has no days.
+        List<DayTotal> days = sort.byAmount() ? List.of() : reportingService.dayTotals(userId, range, codes,
+                search, page.stream().map(Expense::getExpenseDate).distinct().toList());
 
         return new ExpensePage(range.from(), range.to(), totals,
                 page.stream().map(expenseDetailsMapper::details).toList(), days, next);
+    }
+
+    /**
+     * Reads the expenses of a page, and one more if there is one, in the order asked for.
+     *
+     * @param sort       the order
+     * @param userId     the user of the session
+     * @param range      the period
+     * @param categories the codes of the categories to take, at least one
+     * @param search     the words that the description must hold
+     * @param after      the place that the page starts after, of this order
+     * @return at most one expense more than a page
+     * @throws org.springframework.dao.DataAccessException if the database cannot be read
+     */
+    private List<Expense> find(ExpenseSort sort, UUID userId, DateRange range, List<String> categories,
+            DescriptionSearch search, ExpenseCursor after) {
+        Limit limit = Limit.of(PAGE_SIZE + 1);
+        return switch (sort) {
+            case NEWEST -> expenseRepository.findPage(userId, range, categories, search, after, limit);
+            case OLDEST -> expenseRepository.findPageOldestFirst(userId, range, categories, search, after, limit);
+            case AMOUNT_HIGH ->
+                    expenseRepository.findPageHighestFirst(userId, range, categories, search, after, limit);
+            case AMOUNT_LOW ->
+                    expenseRepository.findPageLowestFirst(userId, range, categories, search, after, limit);
+        };
+    }
+
+    /**
+     * Reads the order, written exactly as its code.
+     *
+     * @param code what was sent, or null
+     * @return the order, or {@link ExpenseSort#NEWEST} if none was sent
+     * @throws ApiException 400 {@code INVALID_REQUEST} if it is not the code of an order, which two values
+     *                      joined by a comma are not
+     */
+    private static ExpenseSort sort(String code) {
+        if (code == null) {
+            return ExpenseSort.NEWEST;
+        }
+        try {
+            return ExpenseSort.valueOf(code);
+        } catch (IllegalArgumentException unknown) {
+            throw refused("Not a known order.");
+        }
     }
 
     /**
